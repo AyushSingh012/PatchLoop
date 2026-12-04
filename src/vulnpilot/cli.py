@@ -17,6 +17,7 @@ from vulnpilot.fixers.base import LockError
 from vulnpilot.git_ops import GitError
 from vulnpilot.github import GitHubError
 from vulnpilot.hints import hint_for
+from vulnpilot.images import ImageScanError, parse_scanners
 from vulnpilot.models import ExitCode, Severity
 from vulnpilot.report.console import render_fix, render_scan
 from vulnpilot.report.json_out import write_scan_json
@@ -60,6 +61,18 @@ ConfigOpt = Annotated[
         resolve_path=True,
         help="Config file to use instead of <PATH>/vulnpilot.yml.",
     ),
+]
+ImageOpt = Annotated[
+    list[str] | None,
+    typer.Option("--image", help="Container image to scan (repeatable), e.g. myapp:latest."),
+]
+ScannerOpt = Annotated[
+    str | None,
+    typer.Option("--scanner", help="Image scanner: trivy (default), wiz, or trivy,wiz."),
+]
+PlatformOpt = Annotated[
+    str | None,
+    typer.Option("--platform", help="Image platform for multi-platform images, e.g. linux/amd64."),
 ]
 MinSeverityOpt = Annotated[
     str | None,
@@ -150,6 +163,22 @@ def lockfile_uri(lockfile: Path) -> str:
 _THRESHOLDS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 
+def with_images(
+    cfg: Config, images: list[str] | None, scanner: str | None, platform: str | None
+) -> Config:
+    update: dict[str, object] = {}
+    if images:
+        update["images"] = list(dict.fromkeys([*cfg.images, *images]))
+    if scanner is not None:
+        try:
+            update["image_scanners"] = parse_scanners(scanner)
+        except ValueError as exc:
+            _fail(str(exc))
+    if platform is not None:
+        update["image_platform"] = platform
+    return cfg.model_copy(update=update) if update else cfg
+
+
 def with_min_severity(cfg: Config, value: str | None) -> Config:
     if value is None:
         return cfg
@@ -179,6 +208,9 @@ def parse_severity_option(value: str | None) -> set[Severity] | None:
 def scan_cmd(
     path: PathArg = Path(),
     imports: ImportOpt = None,
+    image: ImageOpt = None,
+    scanner: ScannerOpt = None,
+    platform: PlatformOpt = None,
     severity: SeverityOpt = None,
     min_severity: MinSeverityOpt = None,
     config: ConfigOpt = None,
@@ -186,11 +218,16 @@ def scan_cmd(
     sarif_out: Annotated[Path | None, typer.Option("--sarif", help="Write a SARIF report.")] = None,
 ) -> None:
     """Collect, merge and prioritize findings. Changes nothing."""
-    cfg = with_min_severity(_load_config_or_exit(path, config), min_severity)
+    cfg = with_images(
+        with_min_severity(_load_config_or_exit(path, config), min_severity),
+        image,
+        scanner,
+        platform,
+    )
     only = parse_severity_option(severity)
     try:
         result = run_scan(path, cfg, only, imports=resolve_imports(path, cfg, imports))
-    except (DetectError, SourceError) as exc:
+    except (DetectError, SourceError, ImageScanError) as exc:
         _fail(exc)
     render_scan(result, console)
     if json_out is not None:
@@ -208,6 +245,9 @@ def scan_cmd(
 def fix_cmd(
     path: PathArg = Path(),
     imports: ImportOpt = None,
+    image: ImageOpt = None,
+    scanner: ScannerOpt = None,
+    platform: PlatformOpt = None,
     severity: SeverityOpt = None,
     min_severity: MinSeverityOpt = None,
     config: ConfigOpt = None,
@@ -229,7 +269,12 @@ def fix_cmd(
     ] = None,
 ) -> None:
     """Full loop in a temporary worktree, then open or update the one PR."""
-    cfg = with_min_severity(_load_config_or_exit(path, config), min_severity)
+    cfg = with_images(
+        with_min_severity(_load_config_or_exit(path, config), min_severity),
+        image,
+        scanner,
+        platform,
+    )
     only = parse_severity_option(severity)
     try:
         outcome = run_fix(
@@ -244,6 +289,7 @@ def fix_cmd(
     except (
         DetectError,
         SourceError,
+        ImageScanError,
         WorktreeError,
         FixError,
         LockError,

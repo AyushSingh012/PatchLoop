@@ -11,6 +11,7 @@ from pathlib import Path
 from vulnpilot.config import Config, IgnoreRule
 from vulnpilot.detect import detect_project
 from vulnpilot.enrich import enrich
+from vulnpilot.images import scan_images
 from vulnpilot.lockgraph import load_graph, lock_versions
 from vulnpilot.models import Finding, Project, Severity
 from vulnpilot.prioritize import always_fix, gate_severity, sort_key
@@ -91,7 +92,16 @@ def run_scan(
     project = detect_project(path, base_branch=cfg.pr.base_branch)
     run_id = new_run_id()
     raw = cache_dir() / "runs" / run_id
-    return scan_project(project, cfg, run_id, raw, only, run, today, imports=imports)
+    all_imports = [*(imports or []), *image_reports(cfg, raw / "images")]
+    return scan_project(project, cfg, run_id, raw, only, run, today, imports=all_imports)
+
+
+def image_reports(cfg: Config, out_dir: Path) -> list[Path]:
+    """Scan ``cfg.images`` with each of ``cfg.image_scanners``; return the reports."""
+    if not cfg.images:
+        return []
+    scans = scan_images(cfg.images, list(cfg.image_scanners), out_dir, cfg.image_platform)
+    return [s.report for s in scans]
 
 
 def resolve_imports(project_root: Path, cfg: Config, extra: list[Path] | None) -> list[Path]:

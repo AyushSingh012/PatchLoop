@@ -21,6 +21,13 @@ _DEFAULT_INSTALL: dict[Manager, str] = {"uv": "uv sync --frozen", "poetry": "poe
 _DEFAULT_TEST: dict[Manager, str] = {"uv": "uv run pytest -q", "poetry": "poetry run pytest -q"}
 
 
+ImageScanner = Literal["trivy", "wiz"]
+
+
+def _default_scanners() -> list[ImageScanner]:
+    return ["trivy"]
+
+
 class ConfigError(Exception):
     """vulnpilot.yml is missing required structure or has unknown keys."""
 
@@ -74,6 +81,11 @@ class PRConfig(_Strict):
 
 class Config(_Strict):
     imports: list[Path] = Field(default_factory=list)
+    images: list[str] = Field(default_factory=list)
+    """Container images to scan on every run (pulled or built locally, or reachable)."""
+    image_scanners: list[ImageScanner] = Field(default_factory=_default_scanners)
+    image_platform: str | None = None
+    """e.g. linux/amd64, for multi-platform images; default: this machine's platform."""
     severity_threshold: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] = "HIGH"
     """Fix findings at or above this. Unrated findings count as HIGH; KEV-listed or likely
     exploited (EPSS) findings are always included."""

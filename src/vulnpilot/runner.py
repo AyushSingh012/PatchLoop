@@ -45,7 +45,7 @@ from vulnpilot.models import (
 from vulnpilot.plan import Plan, build_plan
 from vulnpilot.pr_body import BodyInput, render
 from vulnpilot.pypi import PyPIIndex, ReleaseIndex
-from vulnpilot.scanner import ScanResult, cache_dir, new_run_id, scan_project
+from vulnpilot.scanner import ScanResult, cache_dir, image_reports, new_run_id, scan_project
 from vulnpilot.validate import INSTALL_FAILED, Validator, tool_env
 from vulnpilot.worktree import Worktree, allowed_files, changed_files, worktree
 
@@ -117,8 +117,10 @@ def run_fix(
         state: BranchState | None = None
         if not dry_run:
             host, state = _preflight(wt, cfg, push_pr, host)
+        # Images are scanned once; the rescan maps the same reports onto the fixed lockfile.
+        all_imports = [*(imports or []), *image_reports(cfg, run_dir / "images")]
         outcome = _fix_in_worktree(
-            wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today, imports or []
+            wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today, all_imports
         )
         outcome.worktree_path = wt.path if keep_worktree else None
         outcome.ref = wt.ref

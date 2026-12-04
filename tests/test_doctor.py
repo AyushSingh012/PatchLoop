@@ -11,6 +11,9 @@ GOOD = {
     "poetry": "Poetry (version 2.2.1)\n",
     "git": "git version 2.50.1\n",
     "gh": "gh version 2.97.0 (2026-07-31)\n",
+    "trivy": "Version: 0.67.2\n",
+    "wizcli": "Wiz CLI\nVersion: 1.68.0\n",
+    "docker": "Docker version 29.8.1, build 4a63305\n",
 }
 
 
@@ -96,3 +99,10 @@ def test_gh_user_login_is_checked_without_keeping_the_token() -> None:
     bad = doctor.run_checks(fake_runner(GOOD), gh_user="other")
     assert not doctor.all_required_ok(bad)
     assert "gh auth login" in by_name(bad)["gh login (other)"].detail
+
+
+def test_image_tools_are_optional() -> None:
+    results = doctor.run_checks(fake_runner(GOOD, missing=frozenset({"trivy", "wizcli"})))
+    found = by_name(results)
+    assert not found["trivy"].ok and not found["trivy"].required
+    assert doctor.all_required_ok(results)

@@ -88,6 +88,27 @@ vulnpilot fix --severity MEDIUM,HIGH     # an exact set
 
 or set `severity_threshold` in `vulnpilot.yml` (below).
 
+## Scanning container images
+
+VulnPilot can run Trivy or Wiz on an image itself and merge the result:
+
+```sh
+vulnpilot scan --image myapp:latest                      # Trivy (default)
+vulnpilot scan --image myapp:latest --scanner wiz        # Wiz (needs `wizcli auth`)
+vulnpilot fix  --image myapp:latest --scanner trivy,wiz  # both
+```
+
+The image must be local (`docker image ls`) or pullable by the scanner. For a
+multi-platform image of which only one platform was pulled, VulnPilot saves that platform
+and scans it (`--platform linux/amd64` to choose). Or set it in `vulnpilot.yml`:
+
+```yaml
+images: [myapp:latest]
+image_scanners: [trivy]       # trivy, wiz, or both
+```
+
+Results are matched to the lockfile exactly like imported reports (below).
+
 ## Trivy and Wiz reports
 
 If you also scan with Trivy or Wiz (for example the container image in CI), pass their JSON
@@ -119,6 +140,9 @@ Optional, in the project folder. Every key is optional; unknown keys are an erro
 severity_threshold: HIGH        # LOW | MEDIUM | HIGH | CRITICAL
 allow_major_upgrades: false     # true lets a fix move to a new major version
 imports: []                     # Trivy / Wiz JSON files, relative to the project
+images: []                      # container images to scan on every run
+image_scanners: [trivy]         # trivy, wiz, or both
+image_platform: null            # e.g. linux/amd64 for multi-platform images
 osv_offline: true               # match against a local OSV database (see below)
 enrich: true                    # look up KEV and EPSS for each CVE
 

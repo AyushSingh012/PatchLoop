@@ -50,6 +50,27 @@ TOOLS: tuple[ToolSpec, ...] = (
         install_hint="https://python-poetry.org/docs/#installation",
     ),
     ToolSpec(
+        "trivy",
+        ("trivy", "--version"),
+        required=False,
+        purpose="scans container images (--scanner trivy)",
+        install_hint="brew install trivy",
+    ),
+    ToolSpec(
+        "wizcli",
+        ("wizcli", "version"),
+        required=False,
+        purpose="scans container images (--scanner wiz); needs `wizcli auth`",
+        install_hint="https://docs.wiz.io/wiz-docs/docs/wiz-cli-overview",
+    ),
+    ToolSpec(
+        "docker",
+        ("docker", "--version"),
+        required=False,
+        purpose="saves multi-platform images for scanning; builds images (--build)",
+        install_hint="https://docs.docker.com/get-docker/",
+    ),
+    ToolSpec(
         "git",
         ("git", "--version"),
         required=True,

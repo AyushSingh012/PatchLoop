@@ -10,6 +10,7 @@ from vulnpilot.detect import DetectError
 from vulnpilot.fixers.base import LockError
 from vulnpilot.git_ops import GitError
 from vulnpilot.github import GitHubError
+from vulnpilot.images import ImageScanError
 from vulnpilot.runner import FixError
 from vulnpilot.sources.base import SourceError
 from vulnpilot.sources.imports import ImportFileError
@@ -24,6 +25,22 @@ _CREDENTIALS = (
 # (error type, text in the message or "" for any, hint). First match wins.
 _HINTS: list[tuple[type[Exception], str, str]] = [
     (ConfigError, "", "fix vulnpilot.yml; the README lists every key and its default"),
+    (
+        ImageScanError,
+        "not installed",
+        "install it (`brew install trivy`), then run `vulnpilot doctor`",
+    ),
+    (
+        ImageScanError,
+        "wizcli auth",
+        "log in with `wizcli auth`, or export WIZ_CLIENT_ID and WIZ_CLIENT_SECRET",
+    ),
+    (
+        ImageScanError,
+        "could not save",
+        "pull or build the image for this platform, or pass --platform",
+    ),
+    (ImageScanError, "", "check the image name; it must be local (`docker image ls`) or pullable"),
     (
         DetectError,
         "no pyproject.toml",
