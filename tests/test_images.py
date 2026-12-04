@@ -122,3 +122,11 @@ def test_cli_rejects_an_unknown_scanner() -> None:
         app, ["scan", str(fixture_dir("tests-break")), "--image", IMAGE, "--scanner", "grype"]
     )
     assert result.exit_code == ExitCode.ERROR and "unknown scanner" in result.output
+
+
+def test_reports_are_scrubbed_of_build_arg_values(tools: FakeTools, tmp_path: Path) -> None:
+    # The sample image's history mentions "pip install", standing in for a baked-in value.
+    scan = scan_image(IMAGE, "trivy", tmp_path, secrets={"TOKEN": "pip install"})
+    text = scan.report.read_text("utf-8")
+    assert scan.leaked == ("TOKEN",)
+    assert "pip install" not in text and "ImageConfig" not in text

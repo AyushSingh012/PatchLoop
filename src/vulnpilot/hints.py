@@ -5,6 +5,7 @@ Kept in one table so every message gets a hint, and the hints stay consistent.
 
 from __future__ import annotations
 
+from vulnpilot.build import BuildError
 from vulnpilot.config import ConfigError
 from vulnpilot.detect import DetectError
 from vulnpilot.fixers.base import LockError
@@ -25,6 +26,14 @@ _CREDENTIALS = (
 # (error type, text in the message or "" for any, hint). First match wins.
 _HINTS: list[tuple[type[Exception], str, str]] = [
     (ConfigError, "", "fix vulnpilot.yml; the README lists every key and its default"),
+    (BuildError, "no value", "export the build arg's value first, or pass --build-arg NAME=VALUE"),
+    (BuildError, "no Dockerfile", "pass --dockerfile path/to/Dockerfile (relative to the project)"),
+    (BuildError, "not installed", "install Docker and start it, then run `vulnpilot doctor`"),
+    (
+        BuildError,
+        "",
+        "read the build log; private feeds or registries may need --build-arg or `docker login`",
+    ),
     (
         ImageScanError,
         "not installed",

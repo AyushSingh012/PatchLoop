@@ -8,10 +8,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from vulnpilot.build import BuildSpec, build_image, remove_image
 from vulnpilot.config import Config, IgnoreRule
 from vulnpilot.detect import detect_project
 from vulnpilot.enrich import enrich
-from vulnpilot.images import scan_images
+from vulnpilot.images import leak_warning, scan_images
 from vulnpilot.lockgraph import load_graph, lock_versions
 from vulnpilot.models import Finding, Project, Severity
 from vulnpilot.prioritize import always_fix, gate_severity, sort_key
@@ -88,12 +89,37 @@ def run_scan(
     run: Runner | None = None,
     today: date | None = None,
     imports: list[Path] | None = None,
+    build_args: dict[str, str] | None = None,
 ) -> ScanResult:
     project = detect_project(path, base_branch=cfg.pr.base_branch)
     run_id = new_run_id()
     raw = cache_dir() / "runs" / run_id
     all_imports = [*(imports or []), *image_reports(cfg, raw / "images")]
-    return scan_project(project, cfg, run_id, raw, only, run, today, imports=all_imports)
+    tag = f"vulnpilot-{run_id.lower()}:scan"
+    built = False
+    build_warnings: list[str] = []
+    try:
+        if cfg.build is not None:
+            spec = BuildSpec(
+                project.root / cfg.build.dockerfile, project.root / cfg.build.context,
+                build_args or {},
+            )  # fmt: skip
+            build_image(spec, tag, raw / "logs" / "build.log")
+            built = True
+            scans = scan_images(
+                [tag], list(cfg.image_scanners), raw / "images", cfg.image_platform,
+                build_args or {},
+            )  # fmt: skip
+            all_imports += [s.report for s in scans]
+            leaked = {n for s in scans for n in s.leaked}
+            if leaked:
+                build_warnings.append(leak_warning(leaked))
+        result = scan_project(project, cfg, run_id, raw, only, run, today, imports=all_imports)
+        result.warnings += build_warnings
+        return result
+    finally:
+        if built:
+            remove_image(tag)
 
 
 def image_reports(cfg: Config, out_dir: Path) -> list[Path]:

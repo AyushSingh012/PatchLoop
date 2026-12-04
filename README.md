@@ -109,6 +109,33 @@ image_scanners: [trivy]       # trivy, wiz, or both
 
 Results are matched to the lockfile exactly like imported reports (below).
 
+### Building the image
+
+For a repo with a Dockerfile, `--build` builds the image and scans it. With `fix`,
+VulnPilot then rebuilds the image from the fixed lockfile and scans it again: the PR gets an
+"Image check" section with before / after counts, and findings only count as fixed in the
+image once the rebuilt image no longer has them. Both images are removed afterwards.
+
+```sh
+vulnpilot fix --build                                   # ./Dockerfile, Trivy
+vulnpilot fix --build --dockerfile docker/Dockerfile --scanner trivy,wiz
+vulnpilot fix --build --build-arg FEED_URL              # value taken from $FEED_URL
+```
+
+Build-arg values never appear on a command line, in VulnPilot's logs, reports or the PR:
+Docker reads them from the environment. In `vulnpilot.yml` list names only:
+
+```yaml
+build:
+  dockerfile: Dockerfile
+  context: .
+  args: [FEED_URL]          # values come from the environment
+```
+
+Docker itself stores the values of build args used by `RUN` steps in the image's history,
+where anyone who can pull the image can read them; VulnPilot warns when it finds one there.
+Use BuildKit secrets (`RUN --mount=type=secret`) for credentials instead.
+
 ## Trivy and Wiz reports
 
 If you also scan with Trivy or Wiz (for example the container image in CI), pass their JSON
@@ -143,6 +170,7 @@ imports: []                     # Trivy / Wiz JSON files, relative to the projec
 images: []                      # container images to scan on every run
 image_scanners: [trivy]         # trivy, wiz, or both
 image_platform: null            # e.g. linux/amd64 for multi-platform images
+build: null                     # or {dockerfile: Dockerfile, context: ., args: [NAME]}
 osv_offline: true               # match against a local OSV database (see below)
 enrich: true                    # look up KEV and EPSS for each CVE
 

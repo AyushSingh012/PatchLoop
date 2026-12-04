@@ -207,6 +207,12 @@ def render_fix(outcome: FixOutcome, console: Console) -> None:
             console.print(f"pyproject.toml ({pkg}): {old} → {new}")
     if outcome.changed:
         console.print(f"Changed files: {', '.join(outcome.changed)}")
+    check = outcome.image_check
+    if check is not None:
+        console.print(
+            f"Image check ({', '.join(check.scanners)}): {check.total_before} → "
+            f"{check.total_after} findings in the rebuilt image; {len(check.gone)} gone"
+        )
     console.print(f"Test runs after the baseline: {outcome.test_runs}")
     if outcome.worktree_path:
         console.print(f"Worktree kept at {outcome.worktree_path}")

@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from vulnpilot.build import BuildSpec, ImageCheck, build_image, compare, remove_image
 from vulnpilot.classify import classify, exit_code
-from vulnpilot.config import Config
+from vulnpilot.config import BuildConfig, Config
 from vulnpilot.detect import detect_project
 from vulnpilot.fixers.base import LockError
 from vulnpilot.fixers.poetry_fix import PoetryFixer
@@ -32,10 +33,12 @@ from vulnpilot.git_ops import (
     set_local_branch,
 )
 from vulnpilot.github import GhCli, GitHubError, PRHost, PullRequest
+from vulnpilot.images import Scanner, leak_warning, scan_images
 from vulnpilot.isolate import isolate_breakers
 from vulnpilot.lockgraph import load_graph
 from vulnpilot.models import (
     ExitCode,
+    Finding,
     FixStatus,
     RunReport,
     Severity,
@@ -52,6 +55,45 @@ from vulnpilot.worktree import Worktree, allowed_files, changed_files, worktree
 
 class FixError(Exception):
     """The run cannot continue; nothing is changed (exit code 2)."""
+
+
+@dataclass
+class ImageBuilder:
+    """Builds the project's image and scans it; removes every image it built."""
+
+    cfg: BuildConfig
+    args: dict[str, str]
+    run_id: str
+    run_dir: Path
+    scanners: list[Scanner]
+    platform: str | None = None
+    tags: list[str] = field(default_factory=list)
+    leaked: set[str] = field(default_factory=set)
+
+    def tag(self, label: str) -> str:
+        return f"vulnpilot-{self.run_id.lower()}:{label}"
+
+    def build_and_scan(self, project_dir: Path, label: str) -> list[Path]:
+        tag = self.tag(label)
+        spec = BuildSpec(
+            project_dir / self.cfg.dockerfile, project_dir / self.cfg.context, self.args
+        )
+        build_image(spec, tag, self.run_dir / "logs" / f"build-{label}.log")
+        self.tags.append(tag)
+        scans = scan_images(
+            [tag], self.scanners, self.run_dir / "images" / label, self.platform, self.args
+        )
+        for s in scans:
+            self.leaked.update(s.leaked)
+        return [s.report for s in scans]
+
+    def image_findings(self, findings: list[Finding], label: str) -> list[Finding]:
+        target = f"image:{self.tag(label)}"
+        return [f for f in findings if any(h.target == target for h in f.sources)]
+
+    def cleanup(self) -> None:
+        for tag in self.tags:
+            remove_image(tag)
 
 
 @dataclass
@@ -80,6 +122,7 @@ class FixOutcome:
     pr_title: str = ""
     body_path: Path | None = None
     warnings: list[str] = field(default_factory=list)
+    image_check: ImageCheck | None = None
 
 
 def _priority(scan: ScanResult) -> dict[str, int]:
@@ -102,6 +145,7 @@ def run_fix(
     index: ReleaseIndex | None = None,
     today: date | None = None,
     imports: list[Path] | None = None,
+    build_args: dict[str, str] | None = None,
 ) -> FixOutcome:
     """Run the loop; then commit and open or update the PR (``push_pr``) or a local branch.
 
@@ -119,9 +163,22 @@ def run_fix(
             host, state = _preflight(wt, cfg, push_pr, host)
         # Images are scanned once; the rescan maps the same reports onto the fixed lockfile.
         all_imports = [*(imports or []), *image_reports(cfg, run_dir / "images")]
-        outcome = _fix_in_worktree(
-            wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today, all_imports
-        )
+        builder = None
+        if cfg.build is not None:
+            builder = ImageBuilder(
+                cfg.build, build_args or {}, run_id, run_dir,
+                list(cfg.image_scanners), cfg.image_platform,
+            )  # fmt: skip
+        try:
+            outcome = _fix_in_worktree(
+                wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today,
+                all_imports, builder,
+            )  # fmt: skip
+        finally:
+            if builder is not None:
+                builder.cleanup()
+        if builder is not None and builder.leaked:
+            outcome.warnings.append(leak_warning(builder.leaked))
         outcome.worktree_path = wt.path if keep_worktree else None
         outcome.ref = wt.ref
         outcome.run_dir = run_dir
@@ -189,7 +246,12 @@ def _publish(
         return
 
     title, text = render(
-        BodyInput(report=report, base_ref=wt.ref, pyproject_changes=outcome.pyproject_changes)
+        BodyInput(
+            report=report,
+            base_ref=wt.ref,
+            pyproject_changes=outcome.pyproject_changes,
+            image_check=outcome.image_check,
+        )
     )
     body_path = outcome.run_dir / "pr-body.md"
     body_path.write_text(text, "utf-8")
@@ -238,12 +300,15 @@ def _fix_in_worktree(
     index: ReleaseIndex | None,
     today: date | None,
     imports: list[Path],
+    builder: ImageBuilder | None = None,
 ) -> FixOutcome:
     project = detect_project(wt.project_dir, base_branch=cfg.pr.base_branch)
     project.commit_sha = wt.commit_sha
+    built_before = builder.build_and_scan(wt.project_dir, "before") if builder else []
     before = scan_project(
-        project, cfg, run_id, run_dir / "raw-before", only, today=today, imports=imports
-    )
+        project, cfg, run_id, run_dir / "raw-before", only, today=today,
+        imports=[*imports, *built_before],
+    )  # fmt: skip
     graph = load_graph(project)
     plan = build_plan(
         before.shown,
@@ -325,9 +390,21 @@ def _fix_in_worktree(
         raise FixError(f"files other than pyproject.toml and the lockfile changed: {unexpected}")
     outcome.changed = changed
 
+    # Rebuild from the fixed files and scan again: the rebuilt image decides what is gone.
+    built_after = built_before
+    if builder is not None and kept:
+        built_after = builder.build_and_scan(wt.project_dir, "after")
     after = scan_project(
-        project, cfg, run_id, run_dir / "raw-after", only, today=today, imports=imports
-    )
+        project, cfg, run_id, run_dir / "raw-after", only, today=today,
+        imports=[*imports, *built_after],
+    )  # fmt: skip
+    if builder is not None:
+        after_label = "after" if kept else "before"
+        outcome.image_check = compare(
+            builder.image_findings(before.findings, "before"),
+            builder.image_findings(after.findings, after_label),
+            list(cfg.image_scanners),
+        )
     # An import finding whose lockfile version is now fixed is gone, as far as the PR goes.
     present = [f for f in after.findings if not f.fixed_in_source]
     present_keys = {f.key for f in present}

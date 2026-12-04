@@ -39,6 +39,25 @@ class ImageScan:
     image: str
     scanner: Scanner
     report: Path
+    leaked: tuple[str, ...] = ()
+    """Names of build args whose values were found inside the image (e.g. its history)."""
+
+
+def _scrub(out: Path, scanner: Scanner, secrets: dict[str, str]) -> tuple[str, ...]:
+    """Drop the parts VulnPilot never uses that can hold secrets, and mask build-arg values.
+
+    Returns the names of build args whose values the scanner found in the image itself.
+    """
+    text = out.read_text("utf-8")
+    leaked = tuple(name for name, value in secrets.items() if len(value) >= 4 and value in text)
+    data = json.loads(text)
+    if scanner == "trivy":
+        (data.get("Metadata") or {}).pop("ImageConfig", None)  # config, env and history
+    text = json.dumps(data)
+    for value in sorted((v for v in secrets.values() if len(v) >= 4), key=len, reverse=True):
+        text = text.replace(value, "***")
+    out.write_text(text, "utf-8")
+    return leaked
 
 
 def _slug(image: str) -> str:
@@ -114,21 +133,39 @@ def _wiz(image: str, out: Path) -> None:
 
 
 def scan_image(
-    image: str, scanner: Scanner, out_dir: Path, platform_: str | None = None
+    image: str,
+    scanner: Scanner,
+    out_dir: Path,
+    platform_: str | None = None,
+    secrets: dict[str, str] | None = None,
 ) -> ImageScan:
+    """``secrets``: build-arg name -> value, masked in the saved report."""
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{scanner}-{_slug(image)}.json"
     if scanner == "trivy":
         _trivy(image, out, platform_)
     else:
         _wiz(image, out)
-    return ImageScan(image, scanner, out)
+    leaked = _scrub(out, scanner, secrets or {})
+    return ImageScan(image, scanner, out, leaked)
 
 
 def scan_images(
-    images: list[str], scanners: list[Scanner], out_dir: Path, platform_: str | None = None
+    images: list[str],
+    scanners: list[Scanner],
+    out_dir: Path,
+    platform_: str | None = None,
+    secrets: dict[str, str] | None = None,
 ) -> list[ImageScan]:
-    return [scan_image(i, s, out_dir, platform_) for i in images for s in scanners]
+    return [scan_image(i, s, out_dir, platform_, secrets) for i in images for s in scanners]
+
+
+def leak_warning(names: set[str]) -> str:
+    return (
+        f"build arg(s) {', '.join(sorted(names))} are stored inside the built image (its "
+        "history), where anyone who can pull it can read them; pass them as BuildKit "
+        "secrets (RUN --mount=type=secret) instead of ARG"
+    )
 
 
 def parse_scanners(value: str) -> list[Scanner]:

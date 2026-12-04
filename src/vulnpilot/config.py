@@ -58,6 +58,15 @@ class ValidateConfig(_Strict):
         return (self.test or "").strip().lower() != NO_TESTS
 
 
+class BuildConfig(_Strict):
+    """Build the image from this Dockerfile (paths relative to the project folder)."""
+
+    dockerfile: Path = Path("Dockerfile")
+    context: Path = Path()
+    args: list[str] = Field(default_factory=list)
+    """Build-arg NAMES only; their values are read from the environment, never from here."""
+
+
 class IgnoreRule(_Strict):
     id: str
     reason: str = Field(min_length=1)
@@ -85,6 +94,8 @@ class Config(_Strict):
     """Container images to scan on every run (pulled or built locally, or reachable)."""
     image_scanners: list[ImageScanner] = Field(default_factory=_default_scanners)
     image_platform: str | None = None
+    build: BuildConfig | None = None
+    """Set to build and scan the image (`fix` also rebuilds and rescans after the fix)."""
     """e.g. linux/amd64, for multi-platform images; default: this machine's platform."""
     severity_threshold: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] = "HIGH"
     """Fix findings at or above this. Unrated findings count as HIGH; KEV-listed or likely

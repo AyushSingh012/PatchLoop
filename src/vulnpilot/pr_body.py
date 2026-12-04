@@ -11,6 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from vulnpilot import __version__
+from vulnpilot.build import ImageCheck
 from vulnpilot.models import Finding, FixResult, FixStatus, RunReport, Severity
 
 MARKER = "<!-- vulnpilot:pr -->"
@@ -23,6 +24,7 @@ class BodyInput:
     report: RunReport
     base_ref: str
     pyproject_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    image_check: ImageCheck | None = None
 
 
 def _cell(text: str) -> str:
@@ -97,6 +99,32 @@ def _reason_rows(results: list[FixResult], by_key: dict[str, Finding]) -> list[l
     ]
 
 
+def _image_check(check: ImageCheck) -> list[str]:
+    tools = " and ".join(s.capitalize() for s in check.scanners)
+    lines = [
+        "",
+        "## Image check",
+        "",
+        f"The image was built from the Dockerfile before and after this change and scanned "
+        f"with {tools}: **{check.total_before} → {check.total_after} findings**.",
+        "",
+        "| Severity | Before | After |",
+        "|---|---|---|",
+    ]
+    for sev in reversed(Severity):
+        if check.before[sev] or check.after[sev]:
+            lines.append(f"| {sev.value.lower()} | {check.before[sev]} | {check.after[sev]} |")
+    if check.gone:
+        lines += [
+            "",
+            f"<details><summary>Gone from the rebuilt image ({len(check.gone)})</summary>",
+            "",
+        ]
+        lines += [f"- {_cell(g)}" for g in sorted(check.gone)]
+        lines += ["", "</details>"]
+    return lines
+
+
 def title(report: RunReport) -> str:
     by_key = {f.key: f for f in report.findings_before}
     fixed = [r for r in report.results if r.status.counts_as_fixed]
@@ -157,6 +185,9 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
             "",
         ]
         out += _table(fixed_header, _fixed_rows(untested, by_key, data.pyproject_changes), max_rows)
+
+    if data.image_check is not None:
+        out += _image_check(data.image_check)
 
     sections = [
         (FixStatus.FIXED_BUT_TESTS_FAILED, "Needs code changes",

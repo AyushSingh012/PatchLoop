@@ -11,7 +11,8 @@ from rich.console import Console
 from rich.table import Table
 
 from vulnpilot import __version__, doctor, proc
-from vulnpilot.config import Config, ConfigError, load_config
+from vulnpilot.build import BuildError, resolve_build_args
+from vulnpilot.config import BuildConfig, Config, ConfigError, load_config
 from vulnpilot.detect import DetectError
 from vulnpilot.fixers.base import LockError
 from vulnpilot.git_ops import GitError
@@ -73,6 +74,23 @@ ScannerOpt = Annotated[
 PlatformOpt = Annotated[
     str | None,
     typer.Option("--platform", help="Image platform for multi-platform images, e.g. linux/amd64."),
+]
+BuildOpt = Annotated[
+    bool,
+    typer.Option("--build", help="Build the image from the Dockerfile and scan it."),
+]
+DockerfileOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--dockerfile", help="Dockerfile path, relative to the project (implies --build)."
+    ),
+]
+BuildArgOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--build-arg",
+        help="NAME=VALUE or NAME (value from the environment). Never logged. Repeatable.",
+    ),
 ]
 MinSeverityOpt = Annotated[
     str | None,
@@ -163,6 +181,26 @@ def lockfile_uri(lockfile: Path) -> str:
 _THRESHOLDS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 
+def with_build(cfg: Config, build: bool, dockerfile: Path | None) -> Config:
+    if not build and dockerfile is None:
+        return cfg
+    spec = cfg.build or BuildConfig()
+    if dockerfile is not None:
+        spec = spec.model_copy(update={"dockerfile": dockerfile})
+    return cfg.model_copy(update={"build": spec})
+
+
+def _build_args(cfg: Config, cli: list[str] | None) -> dict[str, str]:
+    if cfg.build is None:
+        if cli:
+            _fail("--build-arg needs --build")
+        return {}
+    try:
+        return resolve_build_args(cfg.build.args, cli or [])
+    except BuildError as exc:
+        _fail(exc)
+
+
 def with_images(
     cfg: Config, images: list[str] | None, scanner: str | None, platform: str | None
 ) -> Config:
@@ -211,6 +249,9 @@ def scan_cmd(
     image: ImageOpt = None,
     scanner: ScannerOpt = None,
     platform: PlatformOpt = None,
+    build: BuildOpt = False,
+    dockerfile: DockerfileOpt = None,
+    build_arg: BuildArgOpt = None,
     severity: SeverityOpt = None,
     min_severity: MinSeverityOpt = None,
     config: ConfigOpt = None,
@@ -224,10 +265,14 @@ def scan_cmd(
         scanner,
         platform,
     )
+    cfg = with_build(cfg, build, dockerfile)
+    build_args = _build_args(cfg, build_arg)
     only = parse_severity_option(severity)
     try:
-        result = run_scan(path, cfg, only, imports=resolve_imports(path, cfg, imports))
-    except (DetectError, SourceError, ImageScanError) as exc:
+        result = run_scan(
+            path, cfg, only, imports=resolve_imports(path, cfg, imports), build_args=build_args
+        )
+    except (DetectError, SourceError, ImageScanError, BuildError) as exc:
         _fail(exc)
     render_scan(result, console)
     if json_out is not None:
@@ -248,6 +293,9 @@ def fix_cmd(
     image: ImageOpt = None,
     scanner: ScannerOpt = None,
     platform: PlatformOpt = None,
+    build: BuildOpt = False,
+    dockerfile: DockerfileOpt = None,
+    build_arg: BuildArgOpt = None,
     severity: SeverityOpt = None,
     min_severity: MinSeverityOpt = None,
     config: ConfigOpt = None,
@@ -275,6 +323,8 @@ def fix_cmd(
         scanner,
         platform,
     )
+    cfg = with_build(cfg, build, dockerfile)
+    build_args = _build_args(cfg, build_arg)
     only = parse_severity_option(severity)
     try:
         outcome = run_fix(
@@ -285,11 +335,13 @@ def fix_cmd(
             push_pr=not no_push,
             keep_worktree=keep_worktree,
             imports=resolve_imports(path, cfg, imports),
+            build_args=build_args,
         )
     except (
         DetectError,
         SourceError,
         ImageScanError,
+        BuildError,
         WorktreeError,
         FixError,
         LockError,
