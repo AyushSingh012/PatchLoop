@@ -1,6 +1,7 @@
 # VulnPilot
 
-Finds vulnerable dependencies in a Python project (uv or Poetry), upgrades them to the
+Finds vulnerable dependencies in a Python project (uv or Poetry) or a JavaScript project
+(npm, pnpm or yarn: Next.js, React, Node), upgrades them to the
 lowest safe version, runs your tests, rescans to confirm each fix, and opens **one** GitHub
 pull request with everything that is confirmed. Nothing counts as fixed without a clean
 rescan, and nothing counts as tested without passing tests.
@@ -21,6 +22,7 @@ VulnPilot drives these tools; install any that are missing:
 | `osv-scanner` v2 | finding vulnerabilities | `brew install osv-scanner` or the [releases page](https://github.com/google/osv-scanner/releases) |
 | `uv` | uv projects | already installed above |
 | `poetry` | Poetry projects only | [python-poetry.org](https://python-poetry.org/docs/#installation) |
+| `node` + `npm` / `pnpm` | JavaScript projects only (yarn comes through Node's `corepack`) | [nodejs.org](https://nodejs.org) |
 | `git` | `fix` | `brew install git` |
 | `gh` (logged in) | opening the PR | `brew install gh`, then `gh auth login` |
 
@@ -32,7 +34,8 @@ vulnpilot doctor
 
 ## First run
 
-Run these from the project folder (the one with `pyproject.toml` and `uv.lock` or `poetry.lock`).
+Run these from the project folder (the one with `pyproject.toml` and `uv.lock` / `poetry.lock`,
+or `package.json` and its lockfile).
 
 ```sh
 vulnpilot scan                 # what is vulnerable; changes nothing
@@ -212,6 +215,31 @@ token for its own `gh` and `git push` calls only.
 Run data (raw scanner output, test logs, the report) stays in
 `~/.cache/vulnpilot/runs/<run-id>/`.
 
+## JavaScript projects (Next.js, React, Node)
+
+A folder with `package.json` and a lockfile (`package-lock.json`, `pnpm-lock.yaml` or
+`yarn.lock`, classic or Berry) is fixed the same way as a Python project: the lowest
+release that fixes each advisory, tests, rescan, one PR. Only `package.json` and the
+lockfile change.
+
+- In-range fixes change only the lockfile. npm and pnpm get there by pinning the target,
+  locking, removing the pin and locking again; yarn keys its lockfile by range, so the
+  entry is pinned in `yarn.lock` directly (Berry: `yarn set resolution`).
+- A direct dependency whose range excludes the fix gets the smallest edit in the same
+  style (`"4.17.20"` → `"4.17.21"`, `^1.6.0` → `^2.0.1`).
+- When a parent package caps a vulnerable one, VulnPilot first upgrades the parent (npm,
+  pnpm). If the parent still caps it, the version is forced with `overrides` (npm),
+  `pnpm.overrides` or `resolutions` (yarn), the tests are run, and the PR marks it
+  **forced via override** so a reviewer checks it works with that parent.
+- Tests: the `test` script in package.json (`npm test`, `pnpm test`, `yarn test`); a
+  project without one gets its fixes marked "not tested". Install: `npm ci`,
+  `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile` / `--immutable`.
+- yarn is run through `corepack` when it is not installed.
+- Not yet: workspaces / monorepos (npm, yarn or pnpm workspaces).
+
+The npm vulnerability database used for offline matching is about 213 MB, downloaded once
+and refreshed only when it changes.
+
 ## Poetry projects
 
 Poetry projects get the same exact versions as uv projects, not the newest version the
@@ -229,11 +257,42 @@ Poetry rejects any version that declares `python <4` when the project's range is
 finding at the package's line in the lockfile, for GitHub code scanning; after `fix` it lists
 only what is still open.
 
+## Using it from Python
+
+```python
+from vulnpilot import scan, fix
+
+result = scan("path/to/project", min_severity="MEDIUM")
+for f in result.shown:
+    print(f.package, f.installed_version, f.advisory_id, f.severity)
+
+outcome = fix("path/to/project", push=False)   # commit to a local branch only
+print(outcome.exit_code, [r.status for r in outcome.report.results])
+```
+
+Both accept the same settings as `vulnpilot.yml` (`config=` a dict or `Config`), plus
+`imports=`, `images=`, `scanners=`, `build=` and `build_args=`, and return the same models
+the CLI writes to `--json`. Nothing is printed.
+
 ## Limits in v1
 
-- Single-project repos; uv workspaces are not supported.
-- PyPI packages only; OS packages in images are reported, not fixed.
+- PyPI and npm packages only; OS packages in images are reported, not fixed.
+- No workspaces / monorepos (uv, npm, pnpm or yarn).
 - GitHub only, run by hand on your machine.
+
+## Releasing
+
+`.github/workflows/release.yml` publishes to PyPI when a `v*` tag is pushed, through PyPI
+Trusted Publishing (no token stored). It is off until the repository variable
+`PUBLISH_TO_PYPI` is set to `true`. One-time setup:
+
+1. Pick the PyPI name (`vulnpilot` is taken by an unrelated project) and set `name` in
+   `pyproject.toml`.
+2. On pypi.org, add a pending trusted publisher: this repository, workflow `release.yml`,
+   environment `pypi`.
+3. In the repository settings, create the environment `pypi` and set the variable
+   `PUBLISH_TO_PYPI=true`.
+4. Bump `version` in `pyproject.toml`, tag `v<version>`, push the tag.
 
 ## Development
 
