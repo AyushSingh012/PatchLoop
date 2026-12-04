@@ -11,7 +11,7 @@ from typing import Any
 from packaging.requirements import InvalidRequirement, Requirement
 
 from vulnpilot.detect import project_name
-from vulnpilot.models import Project, normalize_package
+from vulnpilot.models import JS_MANAGERS, Project, normalize_package
 
 MAX_PATHS = 5
 
@@ -25,9 +25,10 @@ class LockGraph:
     """Runtime direct dependencies of the project (incl. optional extras)."""
     direct_dev: set[str] = field(default_factory=set)
     """Direct dependencies that come only from dependency groups (dev)."""
+    ecosystem: str = "PyPI"
 
     def is_direct(self, package: str) -> bool:
-        name = normalize_package(package)
+        name = normalize_package(package, self.ecosystem)
         return name in self.direct or name in self.direct_dev
 
     def _reachable(self, starts: set[str]) -> set[str]:
@@ -42,12 +43,12 @@ class LockGraph:
         return seen
 
     def is_dev_only(self, package: str) -> bool:
-        name = normalize_package(package)
+        name = normalize_package(package, self.ecosystem)
         return name not in self._reachable(self.direct) and name in self._reachable(self.direct_dev)
 
     def paths_to(self, package: str) -> list[list[str]]:
         """Shortest path from the project to ``package`` through each direct dependency."""
-        target = normalize_package(package)
+        target = normalize_package(package, self.ecosystem)
         paths: list[list[str]] = []
         for first in sorted(self.direct | self.direct_dev):
             path = self._shortest(first, target)
@@ -129,11 +130,24 @@ def load_poetry_graph(
 
 
 def load_graph(project: Project) -> LockGraph:
+    if project.manager in JS_MANAGERS:
+        from vulnpilot.js.lockfiles import load_js_graph
+
+        return load_js_graph(project.root, project.manager, project.lockfile)
     pyproject = tomllib.loads((project.root / "pyproject.toml").read_text(encoding="utf-8"))
     name = project_name(pyproject) or project.root.name
     if project.manager == "uv":
         return load_uv_graph(project.lockfile, name)
     return load_poetry_graph(pyproject, name, project.lockfile)
+
+
+def project_lock_versions(project: Project) -> dict[str, str]:
+    """name -> locked version, for mapping image findings onto the lockfile."""
+    if project.manager in JS_MANAGERS:
+        from vulnpilot.js.lockfiles import lock_versions_js
+
+        return lock_versions_js(project.manager, project.lockfile)
+    return lock_versions(project.lockfile)
 
 
 def lock_versions(lockfile: Path) -> dict[str, str]:

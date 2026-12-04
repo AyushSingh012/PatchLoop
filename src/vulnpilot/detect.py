@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 from typing import Any
 
 from vulnpilot import proc
-from vulnpilot.models import Project
+from vulnpilot.models import Manager, Project
 from vulnpilot.proc import ToolNotFoundError
 
 
 class DetectError(Exception):
-    """The path is not a Python project VulnPilot v1 can work on."""
+    """The path is not a project VulnPilot can work on."""
 
 
 def _read_toml(path: Path) -> dict[str, Any]:
@@ -44,11 +45,45 @@ def _commit_sha(root: Path) -> str | None:
     return result.stdout.strip() if result.ok else None
 
 
+_JS_LOCKS = (("pnpm", "pnpm-lock.yaml"), ("yarn", "yarn.lock"), ("npm", "package-lock.json"))
+
+
+def _detect_js(root: Path) -> tuple[Manager, Path] | None:
+    if not (root / "package.json").is_file():
+        return None
+    try:
+        manifest = json.loads((root / "package.json").read_text("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise DetectError(f"{root / 'package.json'} is not valid JSON: {exc}") from exc
+    if manifest.get("workspaces") or (root / "pnpm-workspace.yaml").is_file():
+        raise DetectError(
+            f"{root} is a JavaScript workspace (monorepo); workspaces are not supported yet"
+        )
+    for manager, name in _JS_LOCKS:
+        if (root / name).is_file():
+            return manager, root / name  # type: ignore[return-value]
+    raise DetectError(
+        f"no package-lock.json, pnpm-lock.yaml or yarn.lock in {root}; "
+        "run `npm install`, `pnpm install` or `yarn install` and commit the lockfile first"
+    )
+
+
 def detect_project(path: Path, base_branch: str = "main") -> Project:
     root = path.resolve()
     pyproject_path = root / "pyproject.toml"
+    python_lock = (root / "uv.lock").is_file() or (root / "poetry.lock").is_file()
+    if not pyproject_path.is_file() or not python_lock:
+        js = _detect_js(root)
+        if js is not None:
+            return Project(
+                root=root,
+                manager=js[0],
+                lockfile=js[1],
+                commit_sha=_commit_sha(root),
+                base_branch=base_branch,
+            )
     if not pyproject_path.is_file():
-        raise DetectError(f"no pyproject.toml in {root}")
+        raise DetectError(f"no pyproject.toml or package.json in {root}")
     pyproject = _read_toml(pyproject_path)
 
     uv_lock = root / "uv.lock"

@@ -1,0 +1,29 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      capped-parent:
+        specifier: file:./capped_parent
+        version: file:capped_parent
+
+packages:
+
+  capped-parent@file:capped_parent:
+    resolution: {directory: capped_parent, type: directory}
+
+  minimist@1.2.5:
+    resolution: {integrity: sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw==}
+
+snapshots:
+
+  capped-parent@file:capped_parent:
+    dependencies:
+      minimist: 1.2.5
+
+  minimist@1.2.5: {}

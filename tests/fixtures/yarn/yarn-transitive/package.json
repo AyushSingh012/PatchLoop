@@ -1,0 +1,12 @@
+{
+  "name": "fx-yarn-transitive",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mkdirp": "0.5.5"
+  },
+  "packageManager": "yarn@1.22.22"
+}

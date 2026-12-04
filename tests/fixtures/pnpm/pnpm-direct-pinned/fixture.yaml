@@ -1,0 +1,18 @@
+description: A direct dependency pinned exactly; the fix needs a package.json change.
+manager: pnpm
+seed: {}
+expected:
+  scan:
+  - package: lodash
+    installed: 4.17.20
+    advisory: CVE-2021-23337
+  fix:
+    exit_code: 0
+    results:
+    - package: lodash
+      status: FIXED_AND_VALIDATED
+      method: raise-bound
+      min_to_version: 4.17.21
+    changed_files:
+    - package.json
+    - pnpm-lock.yaml

@@ -17,8 +17,10 @@ from vulnpilot.plan import Plan
 
 def same_issue(a: Finding, b: Finding) -> bool:
     """Same package and overlapping advisory IDs. The version is deliberately ignored."""
-    return normalize_package(a.package) == normalize_package(b.package) and bool(
-        set(a.aliases) & set(b.aliases)
+    return (
+        a.ecosystem == b.ecosystem
+        and normalize_package(a.package, a.ecosystem) == normalize_package(b.package, b.ecosystem)
+        and bool(set(a.aliases) & set(b.aliases))
     )
 
 
@@ -45,6 +47,9 @@ def classify(
     results: list[FixResult] = []
     planned = {u.package: u for u in plan.upgrades}
     applied = {u.package: u for u in kept}
+    # npm can install one package at several versions: match the upgrade for this version.
+    planned_at = {(u.package, u.from_version): u for u in plan.upgrades}
+    applied_at = {(u.package, u.from_version): u for u in kept}
     fixed_status = FixStatus.FIXED_AND_VALIDATED if tests_ran else FixStatus.FIXED_NOT_TESTED
     after_everything = after_all if after_all is not None else after_shown
     for f, rule in ignored:
@@ -56,7 +61,7 @@ def classify(
             )
         )
     for f in below_threshold:
-        up = applied.get(normalize_package(f.package))
+        up = applied.get(normalize_package(f.package, f.ecosystem))
         rode = up is not None and f.key in up.finding_keys
         if rode and not any(same_issue(f, a) for a in after_everything):
             results.append(
@@ -75,8 +80,9 @@ def classify(
             )
 
     for f in shown:
-        pkg = normalize_package(f.package)
-        upgrade = applied.get(pkg) or planned.get(pkg)
+        pkg = normalize_package(f.package, f.ecosystem)
+        at = (pkg, f.installed_version)
+        upgrade = applied_at.get(at) or planned_at.get(at) or applied.get(pkg) or planned.get(pkg)
         if f.fixed_in_source:
             status, note = (
                 FixStatus.FIXED_IN_SOURCE,

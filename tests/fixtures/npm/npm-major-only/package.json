@@ -1,0 +1,11 @@
+{
+  "name": "fx-npm-major-only",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "lodash": "^3.10.1"
+  }
+}

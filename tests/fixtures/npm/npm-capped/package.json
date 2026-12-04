@@ -1,0 +1,11 @@
+{
+  "name": "fx-npm-capped",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "capped-parent": "file:capped-parent-1.0.0.tgz"
+  }
+}

@@ -13,8 +13,8 @@ from vulnpilot.config import Config, IgnoreRule
 from vulnpilot.detect import detect_project
 from vulnpilot.enrich import enrich
 from vulnpilot.images import leak_warning, scan_images
-from vulnpilot.lockgraph import load_graph, lock_versions
-from vulnpilot.models import Finding, Project, Severity
+from vulnpilot.lockgraph import load_graph, project_lock_versions
+from vulnpilot.models import Finding, Project, Severity, ecosystem_of
 from vulnpilot.prioritize import always_fix, gate_severity, sort_key
 from vulnpilot.proc import Runner
 from vulnpilot.sources.imports import load_import
@@ -155,9 +155,10 @@ def scan_project(
     warnings: list[str] = []
     imported_versions: dict[str, str] = {}
     if imports:
-        lock = lock_versions(project.lockfile)
+        lock = project_lock_versions(project)
+        lock_ecosystem = ecosystem_of(project.manager)
         for path in imports:
-            imp = load_import(path, lock)
+            imp = load_import(path, lock, lock_ecosystem)
             collected += imp.findings
             warnings += imp.warnings
             if imp.tool_version:

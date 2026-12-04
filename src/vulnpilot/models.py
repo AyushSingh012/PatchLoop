@@ -73,11 +73,24 @@ class FixStatus(StrEnum):
         return self in {FixStatus.FIXED_AND_VALIDATED, FixStatus.FIXED_NOT_TESTED}
 
 
-Manager = Literal["uv", "poetry"]
+Manager = Literal["uv", "poetry", "npm", "pnpm", "yarn"]
+PYTHON_MANAGERS: frozenset[str] = frozenset({"uv", "poetry"})
+JS_MANAGERS: frozenset[str] = frozenset({"npm", "pnpm", "yarn"})
+
+
+def ecosystem_of(manager: str) -> str:
+    """The OSV ecosystem a package manager's packages belong to."""
+    return "npm" if manager in JS_MANAGERS else "PyPI"
+
+
+MANIFEST = {"uv": "pyproject.toml", "poetry": "pyproject.toml"} | {
+    m: "package.json" for m in ("npm", "pnpm", "yarn")
+}
 UpgradeMethod = Literal[
     "lock-upgrade",  # version already allowed: uv lock --upgrade-package pkg==ver
     "raise-bound",  # direct dependency whose specifier blocks the fix: edit pyproject.toml
     "parent-upgrade",  # transitive dependency blocked by its parent: upgrade the parent too
+    "override",  # JS only: forced with overrides / resolutions because a parent caps it
     "poetry-update",
     "poetry-add",
 ]
@@ -122,9 +135,15 @@ class SourceHit(_Model):
     fixed_version: str | None = None
 
 
-def normalize_package(name: str) -> str:
-    """PEP 503 name normalization: ``Jinja2`` and ``jinja2`` are the same package."""
-    return str(canonicalize_name(name))
+def normalize_package(name: str, ecosystem: str = "PyPI") -> str:
+    """The name two findings must share to be the same package.
+
+    PyPI: PEP 503 (``Jinja2`` and ``jinja2`` are one package). npm: lower case only, since
+    ``lodash.merge`` and ``lodash-merge`` are different packages there.
+    """
+    if ecosystem == "PyPI":
+        return str(canonicalize_name(name))
+    return name.lower()
 
 
 def finding_key(ecosystem: str, package: str, aliases: list[str]) -> str:
@@ -136,7 +155,7 @@ def finding_key(ecosystem: str, package: str, aliases: list[str]) -> str:
     """
     if not aliases:
         raise ValueError("a finding needs at least one advisory ID")
-    return f"{ecosystem}|{normalize_package(package)}|{min(aliases)}"
+    return f"{ecosystem}|{normalize_package(package, ecosystem)}|{min(aliases)}"
 
 
 class Finding(_Model):

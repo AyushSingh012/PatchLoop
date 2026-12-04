@@ -13,7 +13,10 @@ FIXTURES = TESTS / "fixtures"
 OSV_DATA = TESTS / "data" / "osv"
 UV_FIXTURES = sorted(p.parent for p in FIXTURES.glob("uv/*/fixture.yaml"))
 POETRY_FIXTURES = sorted(p.parent for p in FIXTURES.glob("poetry/*/fixture.yaml"))
-ALL_FIXTURES = UV_FIXTURES + POETRY_FIXTURES
+JS_FIXTURES = sorted(
+    p.parent for m in ("npm", "pnpm", "yarn") for p in FIXTURES.glob(f"{m}/*/fixture.yaml")
+)
+ALL_FIXTURES = UV_FIXTURES + POETRY_FIXTURES + JS_FIXTURES
 
 
 def fixture_dir(name: str) -> Path:

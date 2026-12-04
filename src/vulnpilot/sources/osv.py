@@ -57,15 +57,20 @@ def _version(text: str) -> Version | None:
         return None
 
 
-def _ranges(vuln: dict[str, Any], package: str) -> list[VersionRange]:
+SUPPORTED_ECOSYSTEMS = frozenset({"PyPI", "npm"})
+
+
+def _ranges(vuln: dict[str, Any], package: str, ecosystem: str = "PyPI") -> list[VersionRange]:
     """OSV ECOSYSTEM events -> intervals. Events alternate introduced / fixed (or last_affected)."""
     out: list[VersionRange] = []
     for affected in vuln.get("affected", []):
         pkg = affected.get("package", {})
-        if pkg.get("ecosystem") != "PyPI" or normalize_package(pkg.get("name", "")) != package:
+        if pkg.get("ecosystem") != ecosystem or (
+            normalize_package(pkg.get("name", ""), ecosystem) != package
+        ):
             continue
         for rng in affected.get("ranges", []):
-            if rng.get("type") != "ECOSYSTEM":
+            if rng.get("type") not in ("ECOSYSTEM", "SEMVER"):
                 continue
             current: VersionRange | None = None
             for event in rng.get("events", []):
@@ -134,9 +139,10 @@ def parse_osv_json(data: dict[str, Any], tool_version: str | None = None) -> lis
     for result in data.get("results") or []:
         for entry in result.get("packages") or []:
             pkg = entry["package"]
-            if pkg.get("ecosystem") != "PyPI":
+            ecosystem = str(pkg.get("ecosystem"))
+            if ecosystem not in SUPPORTED_ECOSYSTEMS:
                 continue
-            name = normalize_package(pkg["name"])
+            name = normalize_package(pkg["name"], ecosystem)
             installed = pkg["version"]
             installed_v = _version(installed)
             vulns_by_id = {v["id"]: v for v in entry.get("vulnerabilities") or []}
@@ -148,7 +154,7 @@ def parse_osv_json(data: dict[str, Any], tool_version: str | None = None) -> lis
                     aliases.update(vuln.get("aliases", []))
                 if not aliases:
                     continue
-                ranges = [r for vuln in vulns for r in _ranges(vuln, name)]
+                ranges = [r for vuln in vulns for r in _ranges(vuln, name, ecosystem)]
                 fixed = {r.fixed for r in ranges if r.fixed is not None}
                 relevant = [
                     f
@@ -169,10 +175,10 @@ def parse_osv_json(data: dict[str, Any], tool_version: str | None = None) -> lis
                 )
                 findings.append(
                     Finding(
-                        key=finding_key("PyPI", name, alias_list),
+                        key=finding_key(ecosystem, name, alias_list),
                         advisory_id=preferred_id(alias_list),
                         aliases=alias_list,
-                        ecosystem="PyPI",
+                        ecosystem=ecosystem,
                         package=name,
                         installed_version=installed,
                         fixed_versions=relevant,

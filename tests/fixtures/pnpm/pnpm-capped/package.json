@@ -1,0 +1,11 @@
+{
+  "name": "fx-pnpm-capped",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "capped-parent": "file:./capped_parent"
+  }
+}

@@ -14,7 +14,9 @@ import sys
 from pathlib import Path
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
-_IGNORE = shutil.ignore_patterns(".venv", "__pycache__", ".pytest_cache", "fixture.yaml")
+_IGNORE = shutil.ignore_patterns(
+    ".venv", "__pycache__", ".pytest_cache", "fixture.yaml", "node_modules", ".yarn"
+)
 
 
 def make_fixture_repo(name: str, dest: Path) -> Path:
@@ -22,7 +24,9 @@ def make_fixture_repo(name: str, dest: Path) -> Path:
     if not matches:
         raise SystemExit(f"no fixture named {name}")
     shutil.copytree(matches[0].parent, dest, ignore=_IGNORE)
-    (dest / ".gitignore").write_text(".venv/\n__pycache__/\n.pytest_cache/\n", "utf-8")
+    (dest / ".gitignore").write_text(
+        ".venv/\n__pycache__/\n.pytest_cache/\nnode_modules/\n.yarn/\n.pnp.*\n", "utf-8"
+    )
 
     def git(*args: str) -> None:
         subprocess.run(

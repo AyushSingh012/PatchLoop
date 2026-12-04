@@ -62,3 +62,33 @@ def test_build_fix_rebuild_rescan(tmp_path: Path) -> None:
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
     assert f"vulnpilot-{outcome.report.run_id.lower()}" not in left  # type: ignore[union-attr]
+
+
+NODE_DOCKERFILE = """FROM node:22-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+"""
+
+
+def test_node_image_build_fix_rebuild_rescan(tmp_path: Path) -> None:
+    """A Node app image (the Next.js / React / Node case): node packages found in the image
+    map to package-lock.json, and the rebuilt image no longer has the fixed ones."""
+    repo: Path = _fixture_repo_module().make_fixture_repo("npm-direct-in-range", tmp_path / "web")
+    (repo / "Dockerfile").write_text(NODE_DOCKERFILE, "utf-8")
+    (repo / ".dockerignore").write_text("node_modules\ntest\n", "utf-8")
+    for args in (["add", "-A"], ["commit", "-q", "-m", "add Dockerfile"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    outcome = run_fix(repo, Config(severity_threshold="LOW", build=BuildConfig()), push_pr=False)
+
+    check = outcome.image_check
+    assert check is not None and check.total_after < check.total_before
+    assert {"lodash", "minimist"} <= {g.split()[0] for g in check.gone}
+    assert outcome.changed == ["package-lock.json"]
+    assert outcome.report is not None
+    node_hits = [
+        f for f in outcome.report.findings_before
+        if f.package == "lodash" and any(h.tool == "trivy" for h in f.sources)
+    ]  # fmt: skip
+    assert node_hits and all(f.ecosystem == "npm" and f.in_lockfile for f in node_hits)

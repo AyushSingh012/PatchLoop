@@ -17,6 +17,7 @@ from vulnpilot.classify import classify, exit_code
 from vulnpilot.config import BuildConfig, Config
 from vulnpilot.detect import detect_project
 from vulnpilot.fixers.base import LockError
+from vulnpilot.fixers.js_fix import JsFixer
 from vulnpilot.fixers.poetry_fix import PoetryFixer
 from vulnpilot.fixers.uv_fix import UvFixer
 from vulnpilot.git_ops import (
@@ -35,8 +36,13 @@ from vulnpilot.git_ops import (
 from vulnpilot.github import GhCli, GitHubError, PRHost, PullRequest
 from vulnpilot.images import Scanner, leak_warning, scan_images
 from vulnpilot.isolate import isolate_breakers
+from vulnpilot.js import manifest as js_manifest
+from vulnpilot.js.lockfiles import read_lock
+from vulnpilot.js.registry import NpmIndex
 from vulnpilot.lockgraph import load_graph
 from vulnpilot.models import (
+    JS_MANAGERS,
+    MANIFEST,
     ExitCode,
     Finding,
     FixStatus,
@@ -107,6 +113,7 @@ class FixOutcome:
     scan: ScanResult | None = None
     changed: list[str] = field(default_factory=list)
     pyproject_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    manifest: str = "pyproject.toml"
     worktree_path: Path | None = None
     ref: str = ""
     run_dir: Path | None = None
@@ -250,6 +257,7 @@ def _publish(
             report=report,
             base_ref=wt.ref,
             pyproject_changes=outcome.pyproject_changes,
+            manifest=outcome.manifest,
             image_check=outcome.image_check,
         )
     )
@@ -310,20 +318,26 @@ def _fix_in_worktree(
         imports=[*imports, *built_before],
     )  # fmt: skip
     graph = load_graph(project)
+    manifest_text = (project.root / MANIFEST[project.manager]).read_text(encoding="utf-8")
+    js = project.manager in JS_MANAGERS
     plan = build_plan(
         before.shown,
         graph,
-        (project.root / "pyproject.toml").read_text(encoding="utf-8"),
+        manifest_text,
         project.lockfile,
-        index or PyPIIndex(),
+        index or (NpmIndex() if js else PyPIIndex()),
         cfg.allow_major_upgrades,
         extras=before.below_threshold,
+        registry=read_lock(project.manager, project.lockfile).registry if js else None,
+        manifest_allows=js_manifest.manifest_allows if js else None,
     )
     rank = _priority(before)
     plan.upgrades.sort(key=lambda u: (-rank.get(u.package, 0), u.package))
 
-    fixer: UvFixer | PoetryFixer
-    if project.manager == "poetry":
+    fixer: UvFixer | PoetryFixer | JsFixer
+    if js:
+        fixer = JsFixer(project.root, project.manager, project.lockfile, graph, env)
+    elif project.manager == "poetry":
         fixer = PoetryFixer(project.root, graph, env)
     else:
         fixer = UvFixer(project.root, graph, env)
@@ -380,14 +394,19 @@ def _fix_in_worktree(
 
     fixer.apply(kept)  # leave exactly the kept upgrades in place
     outcome.kept = kept
+    outcome.manifest = MANIFEST[project.manager]
     outcome.pyproject_changes = {
         k: v for k, v in fixer.pyproject_changes.items() if k in {u.package for u in kept}
     }
     changed = changed_files(wt)
-    unexpected = sorted(set(changed) - allowed_files(wt, project.lockfile.name))
+    unexpected = sorted(
+        set(changed) - allowed_files(wt, project.lockfile.name, MANIFEST[project.manager])
+    )
     if unexpected:
         fixer.restore()
-        raise FixError(f"files other than pyproject.toml and the lockfile changed: {unexpected}")
+        raise FixError(
+            f"files other than {MANIFEST[project.manager]} and the lockfile changed: {unexpected}"
+        )
     outcome.changed = changed
 
     # Rebuild from the fixed files and scan again: the rebuilt image decides what is gone.

@@ -1,0 +1,14 @@
+description: 'Tests fail before any change: the run stops.'
+manager: npm
+seed:
+  lodash: 4.17.20
+expected:
+  scan:
+  - package: lodash
+    installed: 4.17.20
+    advisory: CVE-2021-23337
+  fix:
+    exit_code: 2
+    error_contains: already fail
+    results: []
+    changed_files: []

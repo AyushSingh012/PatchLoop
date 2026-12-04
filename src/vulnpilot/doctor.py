@@ -50,6 +50,27 @@ TOOLS: tuple[ToolSpec, ...] = (
         install_hint="https://python-poetry.org/docs/#installation",
     ),
     ToolSpec(
+        "node",
+        ("node", "--version"),
+        required=False,
+        purpose="JavaScript projects (yarn comes through corepack)",
+        install_hint="https://nodejs.org",
+    ),
+    ToolSpec(
+        "npm",
+        ("npm", "--version"),
+        required=False,
+        purpose="npm projects",
+        install_hint="https://nodejs.org",
+    ),
+    ToolSpec(
+        "pnpm",
+        ("pnpm", "--version"),
+        required=False,
+        purpose="pnpm projects",
+        install_hint="https://pnpm.io/installation",
+    ),
+    ToolSpec(
         "trivy",
         ("trivy", "--version"),
         required=False,

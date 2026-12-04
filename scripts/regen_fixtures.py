@@ -11,14 +11,18 @@ locked versions). Either way the seed sticks because it still satisfies pyprojec
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
+from vulnpilot.fixers.js_fix import lock_command, yarn_cmd
 from vulnpilot.fixers.poetry_fix import with_pins
+from vulnpilot.js import yarn
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 
@@ -38,8 +42,66 @@ def regen_poetry(fixture_dir: Path, seed: dict[str, str]) -> None:
         pyproject.write_text(original, encoding="utf-8")
 
 
+JS_LOCKFILES = ("package-lock.json", "pnpm-lock.yaml", "yarn.lock")
+
+
+def regen_js(fixture_dir: Path, manager: str, seed: dict[str, str]) -> None:
+    """Lock with the seed versions pinned (direct: exact entry; transitive: override), then
+    restore package.json and lock again: the seeds stay because their ranges allow them."""
+    env = {**os.environ, "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0", "CI": "true"}
+    for name in JS_LOCKFILES:
+        (fixture_dir / name).unlink(missing_ok=True)
+    shutil.rmtree(fixture_dir / "node_modules", ignore_errors=True)
+    manifest = fixture_dir / "package.json"
+    original = manifest.read_text(encoding="utf-8")
+    berry = manager == "yarn" and "yarn@4" in original
+    if berry:
+        (fixture_dir / "yarn.lock").write_text("", encoding="utf-8")  # mark the project root
+    cmd = lock_command(manager, berry)
+    try:
+        if seed and manager == "yarn":
+            # yarn keys its lockfile by range: lock, then pin each seed in yarn.lock itself.
+            subprocess.run(cmd, cwd=fixture_dir, check=True, env=env, capture_output=True)
+            lockfile = fixture_dir / "yarn.lock"
+            run = yarn.run_in(fixture_dir, env)
+            for name, version in seed.items():
+                if berry:
+                    yarn.berry_pin(run, yarn_cmd(), lockfile, name, version)
+                else:
+                    yarn.classic_pin(lockfile, name, version)
+        elif seed:
+            data = json.loads(original)
+            direct = data.get("dependencies") or {}
+            transitive = {k: v for k, v in seed.items() if k not in direct}
+            for name, version in seed.items():
+                if name in direct:
+                    direct[name] = version
+            if transitive:
+                if manager == "npm":
+                    data["overrides"] = transitive
+                else:
+                    data.setdefault("pnpm", {})["overrides"] = transitive
+            manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            subprocess.run(cmd, cwd=fixture_dir, check=True, env=env, capture_output=True)
+            manifest.write_text(original, encoding="utf-8")
+        subprocess.run(cmd, cwd=fixture_dir, check=True, env=env, capture_output=True)
+    finally:
+        manifest.write_text(original, encoding="utf-8")
+        shutil.rmtree(fixture_dir / "node_modules", ignore_errors=True)
+        for leftover in (".yarn", ".pnp.cjs", ".pnp.loader.mjs"):
+            path = fixture_dir / leftover
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+
+
 def regen(fixture_dir: Path) -> None:
     spec = yaml.safe_load((fixture_dir / "fixture.yaml").read_text(encoding="utf-8"))
+    if spec["manager"] in ("npm", "pnpm", "yarn"):
+        regen_js(fixture_dir, spec["manager"], spec.get("seed") or {})
+        print(f"ok   {fixture_dir.relative_to(FIXTURES)}")
+        return
     if spec["manager"] == "poetry":
         regen_poetry(fixture_dir, spec.get("seed") or {})
         print(f"ok   {fixture_dir.relative_to(FIXTURES)}")

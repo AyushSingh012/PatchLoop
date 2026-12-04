@@ -63,8 +63,14 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     (
         DetectError,
         "workspace",
-        "uv workspaces are not supported in v1; run it on a single-project repo",
+        "workspaces / monorepos are not supported yet; run it on a single-project repo",
     ),
+    (
+        DetectError,
+        "no package-lock.json",
+        "create and commit a lockfile first: `npm install`, `pnpm install` or `yarn install`",
+    ),
+    (DetectError, "not valid JSON", "fix the JSON syntax in package.json"),
     (DetectError, "not valid TOML", "fix the TOML syntax in pyproject.toml"),
     (
         ImportFileError,

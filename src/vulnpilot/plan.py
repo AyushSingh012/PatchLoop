@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import tomllib
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -133,17 +134,25 @@ def build_plan(
     index: ReleaseIndex,
     allow_major: bool,
     extras: list[Finding] | None = None,
+    *,
+    registry: set[str] | None = None,
+    manifest_allows: Callable[[str, str, str], bool] | None = None,
 ) -> Plan:
-    """Plan upgrades for ``findings``; ``extras`` (below the threshold) only ride along."""
+    """Plan upgrades for ``findings``; ``extras`` (below the threshold) only ride along.
+
+    ``registry`` (packages from an index) and ``manifest_allows(text, package, version)``
+    default to Python's (the lockfile's sources, pyproject.toml's specifiers).
+    """
     plan = Plan()
-    from_registry = registry_packages(lockfile)
+    from_registry = registry if registry is not None else registry_packages(lockfile)
+    allows_fn = manifest_allows or allows
     groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in findings:
         if f.in_lockfile and not f.fixed_in_source:
-            groups[(normalize_package(f.package), f.installed_version)].append(f)
+            groups[(normalize_package(f.package, f.ecosystem), f.installed_version)].append(f)
     riders: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in extras or []:
-        key = (normalize_package(f.package), f.installed_version)
+        key = (normalize_package(f.package, f.ecosystem), f.installed_version)
         if f.in_lockfile and not f.fixed_in_source and key in groups:
             riders[key].append(f)
 
@@ -166,7 +175,7 @@ def build_plan(
             continue
         target, riding = ride_along(target, fixed, riders[(package, installed)], cands)
         is_direct = graph.is_direct(package)
-        if is_direct and not allows(pyproject_text, package, target):
+        if is_direct and not allows_fn(pyproject_text, package, target):
             method = "raise-bound"
         else:
             method = "lock-upgrade"

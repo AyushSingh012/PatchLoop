@@ -1,0 +1,25 @@
+description: Two upgrades; the minimist one breaks a test and must be dropped.
+manager: yarn
+seed:
+  lodash: 4.17.20
+  minimist: 1.2.5
+expected:
+  scan:
+  - package: lodash
+    installed: 4.17.20
+    advisory: CVE-2021-23337
+  - package: minimist
+    installed: 1.2.5
+    advisory: CVE-2021-44906
+  fix:
+    exit_code: 1
+    results:
+    - package: lodash
+      status: FIXED_AND_VALIDATED
+      method: lock-upgrade
+      min_to_version: 4.17.21
+    - package: minimist
+      status: FIXED_BUT_TESTS_FAILED
+      note_contains: needs minimist 1.2.5
+    changed_files:
+    - yarn.lock

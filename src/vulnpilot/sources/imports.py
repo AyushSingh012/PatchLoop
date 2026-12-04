@@ -41,6 +41,8 @@ _BAD_TRIVY = (Version("0.69.4"), Version("0.69.6"))
 _TRIVY_PYTHON = {"python-pkg", "pip", "pipenv", "poetry", "uv", "conda-pkg"}
 _PY_MARKERS = (".dist-info", ".egg-info", "site-packages", "dist-packages")
 _PY_FILES = ("uv.lock", "poetry.lock", "requirements.txt", "pipfile.lock", "pyproject.toml")
+_TRIVY_NODE = {"node-pkg", "npm", "yarn", "pnpm", "bun"}
+_JS_FILES = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "package.json")
 
 
 class ImportFileError(SourceError):
@@ -122,7 +124,12 @@ def _trivy_vulns(data: dict[str, Any]) -> list[_Vuln]:
         if result.get("Class") == "os-pkgs":
             ecosystem = "os"  # same label as Wiz, so the two merge
         else:
-            ecosystem = "PyPI" if kind in _TRIVY_PYTHON else kind or "unknown"
+            if kind in _TRIVY_PYTHON:
+                ecosystem = "PyPI"
+            elif kind in _TRIVY_NODE:
+                ecosystem = "npm"
+            else:
+                ecosystem = kind or "unknown"
         for v in result.get("Vulnerabilities") or []:  # result["Secrets"] is never read
             scores = [
                 float(s["V3Score"])
@@ -148,6 +155,8 @@ def _wiz_ecosystem(path: str) -> str:
     low = path.lower()
     if any(m in low for m in _PY_MARKERS) or low.endswith(_PY_FILES):
         return "PyPI"
+    if "node_modules" in low or low.endswith(_JS_FILES):
+        return "npm"
     return "unknown"
 
 
@@ -186,9 +195,18 @@ def _trivy_version(data: dict[str, Any]) -> str | None:
 
 
 def _to_finding(
-    v: _Vuln, tool: Tool, tool_version: str | None, source: str, target: str, lock: dict[str, str]
+    v: _Vuln,
+    tool: Tool,
+    tool_version: str | None,
+    source: str,
+    target: str,
+    lock: dict[str, str],
+    lock_ecosystem: str,
 ) -> Finding:
-    name = normalize_package(v.package) if v.ecosystem == "PyPI" else v.package
+    if v.ecosystem in ("PyPI", "npm"):
+        name = normalize_package(v.package, v.ecosystem)
+    else:
+        name = v.package
     hit = SourceHit(
         source=source,
         tool=tool,
@@ -199,7 +217,7 @@ def _to_finding(
         installed_version=v.version,
         fixed_version=v.fixed[0] if v.fixed else None,
     )
-    locked = lock.get(name) if v.ecosystem == "PyPI" else None
+    locked = lock.get(name) if v.ecosystem == lock_ecosystem else None
     finding = Finding(
         key=finding_key(v.ecosystem, name, [v.advisory]),
         advisory_id=preferred_id([v.advisory]),
@@ -222,7 +240,7 @@ def _to_finding(
     return finding
 
 
-def load_import(path: Path, lock: dict[str, str]) -> ImportedFile:
+def load_import(path: Path, lock: dict[str, str], lock_ecosystem: str = "PyPI") -> ImportedFile:
     """Parse one Trivy / Wiz JSON file and map it onto the lockfile ``lock``."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -254,7 +272,7 @@ def load_import(path: Path, lock: dict[str, str]) -> ImportedFile:
     target = f"image:{name}" if kind == "image" else "source"
     source = f"import:{path.name}"
     findings = [
-        _to_finding(v, tool, tool_version, source, target, lock)
+        _to_finding(v, tool, tool_version, source, target, lock, lock_ecosystem)
         for v in vulns
         if v.package and v.advisory
     ]

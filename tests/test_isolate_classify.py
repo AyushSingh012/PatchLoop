@@ -160,3 +160,12 @@ def test_image_finding_already_fixed_in_the_lockfile() -> None:
     img.fixed_in_source = True
     [r] = classify([img], [], [], Plan(), [], {}, {}, [img], [], tests_ran=True)
     assert r.status is FixStatus.FIXED_IN_SOURCE and "rebuild the image" in r.note
+
+
+def test_failed_test_names_from_js_runners() -> None:
+    tap = "TAP version 13\nok 1 - dependencies load\nnot ok 2 - needs minimist 1.2.5 exactly\n"
+    assert failed_test_names(tap) == ["needs minimist 1.2.5 exactly"]
+    spec = "\x1b[31m✖ needs minimist 1.2.5 exactly (1.204ms)\x1b[39m\n"
+    assert failed_test_names(spec) == ["needs minimist 1.2.5 exactly"]
+    jest = "  ● math \u203a adds numbers\n"
+    assert failed_test_names(jest) == ["math \u203a adds numbers"]

@@ -5,15 +5,26 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
 from pathlib import Path
 
 from vulnpilot import proc
-from vulnpilot.config import ValidateConfig
+from vulnpilot.config import NO_TESTS, ValidateConfig
 from vulnpilot.fixers.poetry_fix import poetry_major
-from vulnpilot.models import Manager, ValidationResult
+from vulnpilot.js.lockfiles import is_berry, read_manifest
+from vulnpilot.models import JS_MANAGERS, Manager, ValidationResult
 from vulnpilot.proc import ToolNotFoundError, ToolTimeoutError
 
-_FAILED_RE = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
+# One pattern per test runner; each captures the failing test's name, never its output.
+_FAILED_PATTERNS = [
+    re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE),  # pytest
+    re.compile(r"^\s*not ok \d+ - (.+?)\s*(?:#.*)?$", re.MULTILINE),  # TAP (node --test)
+    re.compile(r"^\s*✖ (.+?)(?: \([\d.]+m?s\))?$", re.MULTILINE),  # node --test spec reporter
+    re.compile(r"^\s*● (.+?)$", re.MULTILINE),  # Jest
+    re.compile("^\\s*(?:\u00d7|\u2717) (.+?)(?: \\d+m?s)?$", re.MULTILINE),  # Vitest
+    re.compile(r"^\s*\d+\) (.+)$", re.MULTILINE),  # Mocha
+]
+_NOISE = re.compile(r"^(failing tests:|tests? failed|\d+ failing)$", re.IGNORECASE)
 MAX_FAILED_NAMES = 20
 INSTALL_FAILED = "<install failed>"
 
@@ -30,17 +41,57 @@ def tool_env(run_dir: Path) -> dict[str, str]:
     return env
 
 
-def install_command(cfg: ValidateConfig, manager: Manager, env: dict[str, str]) -> str:
+_NPM_PLACEHOLDER = "no test specified"
+
+
+def _js_runner(manager: str) -> str:
+    if manager != "yarn":
+        return manager
+    return "yarn" if shutil.which("yarn") else "corepack yarn"
+
+
+def install_command(
+    cfg: ValidateConfig, manager: Manager, env: dict[str, str], project_dir: Path | None = None
+) -> str:
     """The configured install command, else the manager's default for its version."""
-    if cfg.install or manager != "poetry":
-        return cfg.install_command(manager)
-    return "poetry sync" if poetry_major(env) >= 2 else "poetry install --sync"
+    if cfg.install:
+        return cfg.install
+    if manager == "npm":
+        return "npm ci"
+    if manager == "pnpm":
+        return "pnpm install --frozen-lockfile"
+    if manager == "yarn":
+        lock = (project_dir or Path()) / "yarn.lock"
+        berry = lock.is_file() and is_berry(lock)
+        return f"{_js_runner('yarn')} install {'--immutable' if berry else '--frozen-lockfile'}"
+    if manager == "poetry":
+        return "poetry sync" if poetry_major(env) >= 2 else "poetry install --sync"
+    return cfg.install_command(manager)
+
+
+def test_command(cfg: ValidateConfig, manager: Manager, project_dir: Path) -> str | None:
+    """The configured test command, else the manager's default; None = no tests."""
+    if manager not in JS_MANAGERS:
+        return cfg.test_command(manager)
+    if cfg.test is not None:
+        return None if cfg.test.strip().lower() == NO_TESTS else cfg.test
+    scripts = (read_manifest(project_dir).get("scripts") or {}) if project_dir.is_dir() else {}
+    test = str(scripts.get("test", ""))
+    if not test.strip() or _NPM_PLACEHOLDER in test:
+        return None  # the project has no tests to run
+    return f"{_js_runner(manager)} test"
 
 
 def failed_test_names(output: str) -> list[str]:
-    """Test IDs from pytest's short summary (`FAILED tests/x.py::test_y - ...`)."""
-    names = list(dict.fromkeys(_FAILED_RE.findall(output)))
-    return names[:MAX_FAILED_NAMES]
+    """Failing test names from pytest, node --test, Jest, Vitest or Mocha output.
+
+    Only names are returned, never test output (it can hold secrets).
+    """
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", output)  # colour codes
+    names: list[str] = []
+    for pattern in _FAILED_PATTERNS:
+        names += [n.strip() for n in pattern.findall(clean) if not _NOISE.match(n.strip())]
+    return list(dict.fromkeys(names))[:MAX_FAILED_NAMES]
 
 
 class Validator:
@@ -53,8 +104,8 @@ class Validator:
         logs_dir: Path,
     ) -> None:
         self.project_dir = project_dir
-        self.install_cmd = shlex.split(install_command(cfg, manager, env))
-        test = cfg.test_command(manager)
+        self.install_cmd = shlex.split(install_command(cfg, manager, env, project_dir))
+        test = test_command(cfg, manager, project_dir)
         self.test_cmd = shlex.split(test) if test else None
         self.timeout = cfg.timeout_minutes * 60
         self.retries = cfg.retries

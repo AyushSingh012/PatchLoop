@@ -1,0 +1,8 @@
+{
+  "name": "capped-parent",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "minimist": "1.2.5"
+  }
+}

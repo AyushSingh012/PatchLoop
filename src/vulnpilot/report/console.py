@@ -204,7 +204,7 @@ def render_fix(outcome: FixOutcome, console: Console) -> None:
     console.print(" · ".join(f"{n} {s.value}" for s, n in counts.items()))
     for pkg, changes in outcome.pyproject_changes.items():
         for old, new in changes:
-            console.print(f"pyproject.toml ({pkg}): {old} → {new}")
+            console.print(f"{outcome.manifest} ({pkg}): {old} → {new}")
     if outcome.changed:
         console.print(f"Changed files: {', '.join(outcome.changed)}")
     check = outcome.image_check

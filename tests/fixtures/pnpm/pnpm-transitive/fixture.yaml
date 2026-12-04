@@ -1,0 +1,19 @@
+description: A vulnerable transitive package whose parent's range allows the fix.
+manager: pnpm
+seed:
+  minimist: 1.2.5
+expected:
+  scan:
+  - package: minimist
+    installed: 1.2.5
+    advisory: CVE-2021-44906
+    direct: false
+  fix:
+    exit_code: 0
+    results:
+    - package: minimist
+      status: FIXED_AND_VALIDATED
+      method: lock-upgrade
+      min_to_version: 1.2.6
+    changed_files:
+    - pnpm-lock.yaml

@@ -14,6 +14,9 @@ GOOD = {
     "trivy": "Version: 0.67.2\n",
     "wizcli": "Wiz CLI\nVersion: 1.68.0\n",
     "docker": "Docker version 29.8.1, build 4a63305\n",
+    "node": "v24.11.1\n",
+    "npm": "11.6.2\n",
+    "pnpm": "10.27.0\n",
 }
 
 

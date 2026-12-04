@@ -1,0 +1,12 @@
+{
+  "name": "fx-yarn-capped",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "capped-parent": "file:./capped_parent"
+  },
+  "packageManager": "yarn@1.22.22"
+}

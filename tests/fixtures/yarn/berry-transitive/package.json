@@ -1,0 +1,12 @@
+{
+  "name": "fx-berry-transitive",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mkdirp": "0.5.5"
+  },
+  "packageManager": "yarn@4.5.3"
+}

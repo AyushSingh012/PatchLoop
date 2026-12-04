@@ -20,7 +20,8 @@ OUT = REPO / "tests" / "data" / "osv"
 
 
 def capture(fixture_dir: Path) -> None:
-    lock = next(p for p in (fixture_dir / "uv.lock", fixture_dir / "poetry.lock") if p.is_file())
+    names = ("uv.lock", "poetry.lock", "pnpm-lock.yaml", "yarn.lock", "package-lock.json")
+    lock = next(fixture_dir / n for n in names if (fixture_dir / n).is_file())
     result = subprocess.run(
         ["osv-scanner", "scan", "source", "-L", str(lock), "--format", "json"],
         capture_output=True,

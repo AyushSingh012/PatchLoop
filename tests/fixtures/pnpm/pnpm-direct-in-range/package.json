@@ -1,0 +1,12 @@
+{
+  "name": "fx-pnpm-direct-in-range",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "lodash": "^4.17.0",
+    "minimist": "^1.2.0"
+  }
+}

@@ -1,0 +1,15 @@
+description: 'Only a new major version fixes it: no safe fix with majors off.'
+manager: npm
+seed:
+  lodash: 3.10.1
+expected:
+  scan:
+  - package: lodash
+    installed: 3.10.1
+    advisory: CVE-2019-10744
+  fix:
+    exit_code: 1
+    results:
+    - package: lodash
+      status: NO_SAFE_FIX
+    changed_files: []

@@ -1,0 +1,12 @@
+{
+  "name": "fx-berry-capped",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "capped-parent": "file:./capped_parent"
+  },
+  "packageManager": "yarn@4.5.3"
+}

@@ -13,7 +13,11 @@ from vulnpilot import proc
 from vulnpilot.proc import ProcResult
 
 # Files tools may create while installing / testing; never counted as changes.
-_TOOL_DIRS = {".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox"}
+_TOOL_DIRS = {
+    ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox",
+    "node_modules", ".yarn", ".pnpm-store", ".next", ".turbo",
+}  # fmt: skip
+_TOOL_FILES = (".pnp.cjs", ".pnp.loader.mjs", ".pnp.data.json")
 _TOOL_SUFFIXES = (".pyc", ".egg-info", ".egg-info/")
 
 
@@ -111,8 +115,10 @@ def worktree(
     try:
         sha = _must(git(["rev-parse", "HEAD"], dest), "git rev-parse")
         project_dir = dest / rel
-        if not (project_dir / "pyproject.toml").is_file():
-            raise WorktreeError(f"{rel.as_posix() or '.'} has no pyproject.toml on {ref}")
+        if not any((project_dir / m).is_file() for m in ("pyproject.toml", "package.json")):
+            raise WorktreeError(
+                f"{rel.as_posix() or '.'} has no pyproject.toml or package.json on {ref}"
+            )
         yield Worktree(repo, dest, project_dir, rel.as_posix().strip("."), ref, sha)
     finally:
         if not keep:
@@ -124,7 +130,11 @@ def worktree(
 
 def _is_tool_file(path: str) -> bool:
     parts = PurePosixPath(path).parts
-    return any(p in _TOOL_DIRS for p in parts) or path.endswith(_TOOL_SUFFIXES)
+    return (
+        any(p in _TOOL_DIRS for p in parts)
+        or path.endswith(_TOOL_SUFFIXES)
+        or PurePosixPath(path).name in _TOOL_FILES
+    )
 
 
 def changed_files(wt: Worktree) -> list[str]:
@@ -136,6 +146,6 @@ def changed_files(wt: Worktree) -> list[str]:
     return sorted(f for f in files if not _is_tool_file(f))
 
 
-def allowed_files(wt: Worktree, lockfile_name: str) -> set[str]:
+def allowed_files(wt: Worktree, lockfile_name: str, manifest: str = "pyproject.toml") -> set[str]:
     prefix = f"{wt.project_rel}/" if wt.project_rel else ""
-    return {f"{prefix}pyproject.toml", f"{prefix}{lockfile_name}"}
+    return {f"{prefix}{manifest}", f"{prefix}{lockfile_name}"}

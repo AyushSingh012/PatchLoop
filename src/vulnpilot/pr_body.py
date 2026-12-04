@@ -25,6 +25,7 @@ class BodyInput:
     base_ref: str
     pyproject_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     image_check: ImageCheck | None = None
+    manifest: str = "pyproject.toml"
 
 
 def _cell(text: str) -> str:
@@ -42,14 +43,17 @@ def _advisory(f: Finding) -> str:
     return f"[{f.advisory_id}]({_OSV}{f.advisory_id}){sev}{kev}{epss}"
 
 
-def _how(r: FixResult, changes: dict[str, list[tuple[str, str]]]) -> str:
+def _how(r: FixResult, changes: dict[str, list[tuple[str, str]]], manifest: str) -> str:
     u = r.upgrade
     if u is None:
         return ""
     if u.method == "raise-bound" and changes.get(u.package):
-        return "; ".join(f"pyproject.toml: `{old}` → `{new}`" for old, new in changes[u.package])
+        return "; ".join(f"{manifest}: `{old}` → `{new}`" for old, new in changes[u.package])
     if u.method == "parent-upgrade":
         return f"upgraded with {', '.join(u.parents)}"
+    if u.method == "override":
+        parents = f" ({', '.join(u.parents)} caps it)" if u.parents else ""
+        return f"**forced via override**{parents}; check it works with the parent"
     return "lockfile only"
 
 
@@ -70,14 +74,17 @@ def _by_package(results: list[FixResult], by_key: dict[str, Finding]) -> dict[st
 
 
 def _fixed_rows(
-    results: list[FixResult], by_key: dict[str, Finding], changes: dict[str, list[tuple[str, str]]]
+    results: list[FixResult],
+    by_key: dict[str, Finding],
+    changes: dict[str, list[tuple[str, str]]],
+    manifest: str = "pyproject.toml",
 ) -> list[list[str]]:
     rows = []
     for pkg, items in _by_package(results, by_key).items():
         u = items[0].upgrade
         change = f"{u.from_version} → {u.to_version}" if u else ""
         advisories = ", ".join(_advisory(by_key[r.finding_key]) for r in items)
-        rows.append([f"`{pkg}`", change, advisories, _how(items[0], changes)])
+        rows.append([f"`{pkg}`", change, advisories, _how(items[0], changes, manifest)])
     return rows
 
 
@@ -155,7 +162,7 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
     out = [
         MARKER,
         f"This PR fixes **{_plural(fixed_total, 'vulnerability', 'vulnerabilities')}** in "
-        f"{_plural(len(pkgs), 'package')}. It changes only `pyproject.toml` and the lockfile.",
+        f"{_plural(len(pkgs), 'package')}. It changes only `{data.manifest}` and the lockfile.",
     ]
     if not_fixed:
         out.append(
@@ -173,7 +180,9 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
             "",
         ]
         out += _table(
-            fixed_header, _fixed_rows(validated, by_key, data.pyproject_changes), max_rows
+            fixed_header,
+            _fixed_rows(validated, by_key, data.pyproject_changes, data.manifest),
+            max_rows,
         )
     if untested:
         out += [
@@ -184,7 +193,11 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
             "were not run against the test suite. A rescan confirms each one is gone.",
             "",
         ]
-        out += _table(fixed_header, _fixed_rows(untested, by_key, data.pyproject_changes), max_rows)
+        out += _table(
+            fixed_header,
+            _fixed_rows(untested, by_key, data.pyproject_changes, data.manifest),
+            max_rows,
+        )
 
     if data.image_check is not None:
         out += _image_check(data.image_check)

@@ -66,7 +66,9 @@ def _combine(items: list[Finding]) -> Finding:
 def merge_findings(findings: list[Finding]) -> list[Finding]:
     buckets: dict[tuple[str, str, str], list[Finding]] = defaultdict(list)
     for f in findings:
-        buckets[(f.ecosystem, normalize_package(f.package), f.installed_version)].append(f)
+        buckets[
+            (f.ecosystem, normalize_package(f.package, f.ecosystem), f.installed_version)
+        ].append(f)
 
     merged: list[Finding] = []
     for items in buckets.values():

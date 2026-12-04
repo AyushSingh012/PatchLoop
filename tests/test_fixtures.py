@@ -8,7 +8,9 @@ import pytest
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from vulnpilot.models import FixStatus, UpgradeMethod
+from vulnpilot.detect import detect_project
+from vulnpilot.js.lockfiles import read_lock
+from vulnpilot.models import JS_MANAGERS, FixStatus, UpgradeMethod
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_DIRS = sorted(p.parent for p in FIXTURES.glob("*/*/fixture.yaml"))
@@ -48,7 +50,7 @@ class Expected(_Strict):
 
 class FixtureSpec(_Strict):
     description: str
-    manager: Literal["uv", "poetry"]
+    manager: Literal["uv", "poetry", "npm", "pnpm", "yarn"]
     seed: dict[str, str]
     expected: Expected
 
@@ -58,11 +60,15 @@ def load(d: Path) -> FixtureSpec:
 
 
 def lockfile(d: Path) -> Path:
-    return d / ("poetry.lock" if "/poetry/" in d.as_posix() else "uv.lock")
+    return detect_project(d).lockfile
 
 
 def locked_versions(d: Path) -> dict[str, str]:
-    lock = tomllib.loads(lockfile(d).read_text("utf-8"))
+    project = detect_project(d)
+    if project.manager in JS_MANAGERS:
+        versions = read_lock(project.manager, project.lockfile).versions
+        return {name: min(vs) for name, vs in versions.items()}
+    lock = tomllib.loads(project.lockfile.read_text("utf-8"))
     return {p["name"]: p["version"] for p in lock["package"] if "version" in p}
 
 
@@ -73,10 +79,13 @@ def test_fixtures_exist() -> None:
 @pytest.mark.parametrize("d", FIXTURE_DIRS, ids=lambda d: d.name)
 def test_fixture_is_complete(d: Path) -> None:
     spec = load(d)
-    assert (d / "pyproject.toml").is_file()
-    assert list((d / "tests").glob("test_*.py")), "fixture needs its own tests"
-    if spec.manager == "uv":
-        assert lockfile(d).is_file(), "run scripts/regen_fixtures.py"
+    if spec.manager in JS_MANAGERS:
+        assert (d / "package.json").is_file()
+        assert list((d / "test").glob("*.test.mjs")), "fixture needs its own tests"
+    else:
+        assert (d / "pyproject.toml").is_file()
+        assert list((d / "tests").glob("test_*.py")), "fixture needs its own tests"
+    assert lockfile(d).is_file(), "run scripts/regen_fixtures.py"
 
 
 @pytest.mark.parametrize("d", FIXTURE_DIRS, ids=lambda d: d.name)
