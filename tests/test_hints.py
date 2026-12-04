@@ -48,5 +48,6 @@ def test_cli_prints_the_hint(tmp_path: Path) -> None:
         shutil.copy(fixture_dir("transitive") / name, tmp_path / name)
     result = CliRunner().invoke(app, ["fix", str(tmp_path)])
     assert result.exit_code == ExitCode.ERROR
-    assert "not inside a git repository" in result.output
-    assert "Fix:" in result.output and "`scan` works without git" in result.output
+    output = " ".join(result.output.split())  # the console wraps to the terminal's width
+    assert "not inside a git repository" in output
+    assert "Fix:" in output and "`scan` works without git" in output

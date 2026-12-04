@@ -149,9 +149,8 @@ def scan_project(
     imports: list[Path] | None = None,
 ) -> ScanResult:
     """Collect, merge, annotate and filter findings for an already-detected project."""
-    offline_db = osv_db_dir() if cfg.osv_offline else None
-    osv = OsvSource(raw_dir, run=run, offline_db=offline_db)
-    collected = osv.collect(project)
+    # Imported reports are read first: a bad file fails at once, not after a scan.
+    imported: list[Finding] = []
     warnings: list[str] = []
     imported_versions: dict[str, str] = {}
     if imports:
@@ -159,10 +158,13 @@ def scan_project(
         lock_ecosystem = ecosystem_of(project.manager)
         for path in imports:
             imp = load_import(path, lock, lock_ecosystem)
-            collected += imp.findings
+            imported += imp.findings
             warnings += imp.warnings
             if imp.tool_version:
                 imported_versions[imp.tool] = imp.tool_version
+    offline_db = osv_db_dir() if cfg.osv_offline else None
+    osv = OsvSource(raw_dir, run=run, offline_db=offline_db)
+    collected = osv.collect(project) + imported
     findings = merge_findings(collected)
     if cfg.enrich:
         warnings += enrich(findings, cache_dir() / "enrich")
