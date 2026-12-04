@@ -266,7 +266,7 @@ result = scan("path/to/project", min_severity="MEDIUM")
 for f in result.shown:
     print(f.package, f.installed_version, f.advisory_id, f.severity)
 
-outcome = fix("path/to/project", push=False)   # commit to a local branch only
+outcome = fix("path/to/project", push=False)  # commit to a local branch only
 print(outcome.exit_code, [r.status for r in outcome.report.results])
 ```
 
