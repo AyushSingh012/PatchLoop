@@ -16,6 +16,11 @@ First release on PyPI: `pipx install patchloop`.
   every saved report.
 - **Python API**: `from patchloop import scan, fix`.
 - yarn Berry: fixing a dependency pinned to an exact version no longer fails.
+- Fixed from a pre-release code review: uv `dev-dependencies` and Poetry's legacy
+  `dev-dependencies` / optional dependencies are now edited; `~=` requirements and odd
+  npm ranges no longer crash a run; image reports stay valid JSON when build args are
+  masked; Wiz "informational" findings count as LOW, not HIGH.
+- Old run folders (over 7 days) and each run's virtualenvs are deleted automatically.
 - Licensed under MIT.
 
 ## 0.1.2 (2026-11-16)
