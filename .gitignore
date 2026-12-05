@@ -5,5 +5,5 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 dist/
-.vulnpilot/
+.patchloop/
 .DS_Store

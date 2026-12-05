@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from vulnpilot.models import (
+from patchloop.models import (
     Finding,
     FixResult,
     FixStatus,
@@ -11,7 +11,7 @@ from vulnpilot.models import (
     ValidationResult,
     finding_key,
 )
-from vulnpilot.pr_body import GITHUB_LIMIT, MARKER, BodyInput, body, render, title
+from patchloop.pr_body import GITHUB_LIMIT, MARKER, BodyInput, body, render, title
 
 
 def f(pkg: str, cve: str, sev: Severity = Severity.HIGH, version: str = "1.0") -> Finding:
@@ -86,7 +86,7 @@ CHANGES = {"requests": [("requests==1.0", "requests==2.33.0")]}
 
 
 def test_title_counts_fixed_and_names_packages() -> None:
-    assert title(RPT) == "VulnPilot: fix 3 vulnerabilities (requests, urllib3)"
+    assert title(RPT) == "PatchLoop: fix 3 vulnerabilities (requests, urllib3)"
 
 
 def test_body_lists_every_finding_in_its_section() -> None:

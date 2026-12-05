@@ -4,10 +4,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from vulnpilot.enrich import enrich
-from vulnpilot.enrich.epss import BATCH
-from vulnpilot.models import Finding, Severity, finding_key
-from vulnpilot.prioritize import sort_key
+from patchloop.enrich import enrich
+from patchloop.enrich.epss import BATCH
+from patchloop.models import Finding, Severity, finding_key
+from patchloop.prioritize import sort_key
 
 NOW = datetime(2026, 11, 15, 12, tzinfo=UTC)
 
@@ -50,7 +50,7 @@ class Api:
 
 @pytest.fixture(autouse=True)
 def online(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("VULNPILOT_OFFLINE", raising=False)
+    monkeypatch.delenv("PATCHLOOP_OFFLINE", raising=False)
 
 
 def test_kev_and_epss_are_set_and_cached_for_a_day(tmp_path: Path) -> None:

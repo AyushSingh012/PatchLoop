@@ -1,4 +1,4 @@
-description: Tests fail before any upgrade; VulnPilot must stop instead of blaming upgrades.
+description: Tests fail before any upgrade; PatchLoop must stop instead of blaming upgrades.
 manager: poetry
 seed:
   requests: 2.31.0

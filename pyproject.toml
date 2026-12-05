@@ -1,5 +1,5 @@
 [project]
-name = "vulnpilot"
+name = "patchloop"
 version = "0.1.2"
 description = "Fix vulnerable dependencies in Python and JavaScript projects: upgrade, test, rescan, one PR."
 readme = "README.md"
@@ -30,11 +30,11 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/AyushSingh012/VulnPilot"
-Issues = "https://github.com/AyushSingh012/VulnPilot/issues"
+Repository = "https://github.com/AyushSingh012/PatchLoop"
+Issues = "https://github.com/AyushSingh012/PatchLoop/issues"
 
 [project.scripts]
-vulnpilot = "vulnpilot.cli:app"
+patchloop = "patchloop.cli:app"
 
 [dependency-groups]
 dev = [

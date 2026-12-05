@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from patchloop.cli import app
+from patchloop.config import Config
+from patchloop.lockgraph import lock_versions
+from patchloop.models import ExitCode
+from patchloop.report.json_out import write_scan_json
+from patchloop.scanner import run_scan
+from patchloop.sources.imports import ImportFileError, detect_format, load_import
 from tests.conftest import FIXTURES, TESTS, fake_osv_runner
-from vulnpilot.cli import app
-from vulnpilot.config import Config
-from vulnpilot.lockgraph import lock_versions
-from vulnpilot.models import ExitCode
-from vulnpilot.report.json_out import write_scan_json
-from vulnpilot.scanner import run_scan
-from vulnpilot.sources.imports import ImportFileError, detect_format, load_import
 
 IMPORTS = TESTS / "data" / "imports"
 PROJECT = FIXTURES / "uv" / "tests-break"
@@ -37,7 +37,7 @@ def test_detect_format(name: str, tool: str, kind: str) -> None:
 @pytest.mark.parametrize("name", ["trivy-image.json", "wiz-image.json"])
 def test_image_findings_are_mapped_onto_the_lockfile(name: str) -> None:
     imp = load_import(IMPORTS / name, LOCK)
-    assert imp.target == "image:vulnpilot-sample:local"
+    assert imp.target == "image:patchloop-sample:local"
     pkgs = {f.package: f for f in imp.findings}
     # Same version in the image and the lockfile: a normal, fixable finding.
     assert pkgs["requests"].in_lockfile and not pkgs["requests"].fixed_in_source

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from vulnpilot.git_ops import (
+from patchloop.git_ops import (
     TRAILER,
     GitError,
     branch_state,
@@ -67,23 +67,23 @@ def _vp_commit(repo: Path, text: str, run_id: str = "run-1") -> str:
     return commit(repo, ["uv.lock"], f"fix\n\n{TRAILER}: {run_id}")
 
 
-def test_vulnpilot_commits_are_not_foreign(repo: Path) -> None:
+def test_patchloop_commits_are_not_foreign(repo: Path) -> None:
     base = run(repo, "rev-parse", "HEAD")
-    run(repo, "switch", "-q", "-c", "vulnpilot/security-fixes")
+    run(repo, "switch", "-q", "-c", "patchloop/security-fixes")
     _vp_commit(repo, "v2\n")
     assert foreign_commits(repo, base, "HEAD") == []
-    state = branch_state(repo, "vulnpilot/security-fixes", base, remote=False)
+    state = branch_state(repo, "patchloop/security-fixes", base, remote=False)
     assert state.sha and state.foreign == []
 
 
 def test_human_commit_is_foreign_but_merges_are_not(repo: Path) -> None:
-    run(repo, "switch", "-q", "-c", "vulnpilot/security-fixes")
+    run(repo, "switch", "-q", "-c", "patchloop/security-fixes")
     _vp_commit(repo, "v2\n")
     run(repo, "switch", "-q", "main")
     (repo / "README").write_text("x")
     run(repo, "add", "README")
     run(repo, "commit", "-q", "-m", "main moves on")
-    run(repo, "switch", "-q", "vulnpilot/security-fixes")
+    run(repo, "switch", "-q", "patchloop/security-fixes")
     run(repo, "merge", "-q", "--no-edit", "main")  # GitHub's "Update branch"
     assert foreign_commits(repo, "main", "HEAD") == []
     (repo / "notes.txt").write_text("human")
@@ -117,12 +117,12 @@ def test_push_lease_refuses_when_origin_moved(repo: Path, tmp_path: Path) -> Non
     run(repo, "remote", "add", "origin", str(origin))
     base = run(repo, "rev-parse", "HEAD")
     first = _vp_commit(repo, "v2\n", "run-1")
-    push(repo, first, "vulnpilot/security-fixes", None, {})
+    push(repo, first, "patchloop/security-fixes", None, {})
     run(repo, "checkout", "-q", "--detach", base)
     second = _vp_commit(repo, "v3\n", "run-2")
     with pytest.raises(GitError, match="changed on origin"):
-        push(repo, second, "vulnpilot/security-fixes", None, {})  # we thought it did not exist
-    push(repo, second, "vulnpilot/security-fixes", first, {})
-    assert run(repo, "ls-remote", "origin", "refs/heads/vulnpilot/security-fixes").startswith(
+        push(repo, second, "patchloop/security-fixes", None, {})  # we thought it did not exist
+    push(repo, second, "patchloop/security-fixes", first, {})
+    assert run(repo, "ls-remote", "origin", "refs/heads/patchloop/security-fixes").startswith(
         second
     )

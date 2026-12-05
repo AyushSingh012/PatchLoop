@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Regenerate the sample Trivy / Wiz files in tests/data/imports from a VulnPilot fixture,
+# Regenerate the sample Trivy / Wiz files in tests/data/imports from a PatchLoop fixture,
 # so they hold no data from any real project. Wiz needs a logged-in wizcli; skip it with
 # NO_WIZ=1. Wiz files are passed through scripts/scrub_wiz.py (tenant ids and URLs).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/tests/data/imports"
 fixture="$root/tests/fixtures/uv/tests-break"
-img="vulnpilot-sample:local"
+img="patchloop-sample:local"
 
 docker build -q -t "$img" "$out" >/dev/null
 trivy fs --scanners vuln --format json --quiet --output "$out/trivy-fs.json" "$fixture"

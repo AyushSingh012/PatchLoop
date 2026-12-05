@@ -11,8 +11,8 @@ from types import ModuleType
 
 import pytest
 
-from vulnpilot.config import BuildConfig, Config
-from vulnpilot.runner import run_fix
+from patchloop.config import BuildConfig, Config
+from patchloop.runner import run_fix
 
 pytestmark = [
     pytest.mark.integration,
@@ -44,7 +44,7 @@ def test_build_fix_rebuild_rescan(tmp_path: Path) -> None:
     gone_packages = {g.split()[0] for g in check.gone}
     assert {"requests", "jinja2"} <= gone_packages
     assert outcome.changed == ["uv.lock"]
-    # Docker keeps ARG values used by RUN steps in the image history: VulnPilot says so.
+    # Docker keeps ARG values used by RUN steps in the image history: PatchLoop says so.
     assert any("FAKE_TOKEN" in w and "BuildKit secrets" in w for w in outcome.warnings)
 
     run_dir = outcome.run_dir
@@ -61,7 +61,7 @@ def test_build_fix_rebuild_rescan(tmp_path: Path) -> None:
         ["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}"],
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
-    assert f"vulnpilot-{outcome.report.run_id.lower()}" not in left  # type: ignore[union-attr]
+    assert f"patchloop-{outcome.report.run_id.lower()}" not in left  # type: ignore[union-attr]
 
 
 NODE_DOCKERFILE = """FROM node:22-alpine

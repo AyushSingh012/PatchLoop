@@ -1,4 +1,4 @@
-# VulnPilot
+# PatchLoop
 
 Finds vulnerable dependencies in a Python project (uv or Poetry) or a JavaScript project
 (npm, pnpm or yarn: Next.js, React, Node), upgrades them to the
@@ -6,16 +6,18 @@ lowest safe version, runs your tests, rescans to confirm each fix, and opens **o
 pull request with everything that is confirmed. Nothing counts as fixed without a clean
 rescan, and nothing counts as tested without passing tests.
 
+PatchLoop was called VulnPilot up to v0.1.2.
+
 ## Install
 
 You need Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uv tool install "git+https://github.com/AyushSingh012/VulnPilot@v0.1.2"
-vulnpilot --version
+uv tool install "git+https://github.com/AyushSingh012/PatchLoop"
+patchloop --version
 ```
 
-VulnPilot drives these tools; install any that are missing:
+PatchLoop drives these tools; install any that are missing:
 
 | Tool | Needed for | Install |
 |---|---|---|
@@ -29,7 +31,7 @@ VulnPilot drives these tools; install any that are missing:
 Then check everything at once:
 
 ```sh
-vulnpilot doctor
+patchloop doctor
 ```
 
 ## First run
@@ -38,15 +40,15 @@ Run these from the project folder (the one with `pyproject.toml` and `uv.lock` /
 or `package.json` and its lockfile).
 
 ```sh
-vulnpilot scan                 # what is vulnerable; changes nothing
-vulnpilot fix --dry-run        # which upgrades it would make; changes nothing
-vulnpilot fix --no-push        # the whole loop, committed to a local branch only
-vulnpilot fix                  # the whole loop, then opens or updates the PR
+patchloop scan                 # what is vulnerable; changes nothing
+patchloop fix --dry-run        # which upgrades it would make; changes nothing
+patchloop fix --no-push        # the whole loop, committed to a local branch only
+patchloop fix                  # the whole loop, then opens or updates the PR
 ```
 
 `--no-push` is the safe way to try it: it commits to the local branch
-`vulnpilot/security-fixes`, writes the PR text to a file in the run folder, and pushes
-nothing. Look at the result with `git log -p vulnpilot/security-fixes`.
+`patchloop/security-fixes`, writes the PR text to a file in the run folder, and pushes
+nothing. Look at the result with `git log -p patchloop/security-fixes`.
 
 ### What `fix` does
 
@@ -56,12 +58,12 @@ nothing. Look at the result with `git log -p vulnpilot/security-fixes`.
 4. Upgrades the packages (only `pyproject.toml` and the lockfile change), runs the tests, and
    if they fail, finds the upgrade that breaks them and leaves just that one out.
 5. Rescans; only what the rescan no longer finds counts as fixed.
-6. Commits to `vulnpilot/security-fixes`, rebuilt from the base branch on every run, and
+6. Commits to `patchloop/security-fixes`, rebuilt from the base branch on every run, and
    opens the PR, or updates the one already open. There is never more than one.
 
 The PR lists every finding: fixed, fixed but not tested, and not fixed with the reason
 (breaks tests, needs a major upgrade, no fix released, …). Failing tests are named, never
-copied in. VulnPilot opens no PR if an upgrade brings in a new vulnerability, and never
+copied in. PatchLoop opens no PR if an upgrade brings in a new vulnerability, and never
 overwrites the branch if someone else has committed to it.
 
 ### Exit codes
@@ -85,25 +87,25 @@ By default **HIGH and CRITICAL**, plus:
 Everything else is listed in the PR under "Skipped". To include more:
 
 ```sh
-vulnpilot fix --min-severity MEDIUM      # this run only; LOW includes everything
-vulnpilot fix --severity MEDIUM,HIGH     # an exact set
+patchloop fix --min-severity MEDIUM      # this run only; LOW includes everything
+patchloop fix --severity MEDIUM,HIGH     # an exact set
 ```
 
-or set `severity_threshold` in `vulnpilot.yml` (below).
+or set `severity_threshold` in `patchloop.yml` (below).
 
 ## Scanning container images
 
-VulnPilot can run Trivy or Wiz on an image itself and merge the result:
+PatchLoop can run Trivy or Wiz on an image itself and merge the result:
 
 ```sh
-vulnpilot scan --image myapp:latest                      # Trivy (default)
-vulnpilot scan --image myapp:latest --scanner wiz        # Wiz (needs `wizcli auth`)
-vulnpilot fix  --image myapp:latest --scanner trivy,wiz  # both
+patchloop scan --image myapp:latest                      # Trivy (default)
+patchloop scan --image myapp:latest --scanner wiz        # Wiz (needs `wizcli auth`)
+patchloop fix  --image myapp:latest --scanner trivy,wiz  # both
 ```
 
 The image must be local (`docker image ls`) or pullable by the scanner. For a
-multi-platform image of which only one platform was pulled, VulnPilot saves that platform
-and scans it (`--platform linux/amd64` to choose). Or set it in `vulnpilot.yml`:
+multi-platform image of which only one platform was pulled, PatchLoop saves that platform
+and scans it (`--platform linux/amd64` to choose). Or set it in `patchloop.yml`:
 
 ```yaml
 images: [myapp:latest]
@@ -115,18 +117,18 @@ Results are matched to the lockfile exactly like imported reports (below).
 ### Building the image
 
 For a repo with a Dockerfile, `--build` builds the image and scans it. With `fix`,
-VulnPilot then rebuilds the image from the fixed lockfile and scans it again: the PR gets an
+PatchLoop then rebuilds the image from the fixed lockfile and scans it again: the PR gets an
 "Image check" section with before / after counts, and findings only count as fixed in the
 image once the rebuilt image no longer has them. Both images are removed afterwards.
 
 ```sh
-vulnpilot fix --build                                   # ./Dockerfile, Trivy
-vulnpilot fix --build --dockerfile docker/Dockerfile --scanner trivy,wiz
-vulnpilot fix --build --build-arg FEED_URL              # value taken from $FEED_URL
+patchloop fix --build                                   # ./Dockerfile, Trivy
+patchloop fix --build --dockerfile docker/Dockerfile --scanner trivy,wiz
+patchloop fix --build --build-arg FEED_URL              # value taken from $FEED_URL
 ```
 
-Build-arg values never appear on a command line, in VulnPilot's logs, reports or the PR:
-Docker reads them from the environment. In `vulnpilot.yml` list names only:
+Build-arg values never appear on a command line, in PatchLoop's logs, reports or the PR:
+Docker reads them from the environment. In `patchloop.yml` list names only:
 
 ```yaml
 build:
@@ -136,19 +138,19 @@ build:
 ```
 
 Docker itself stores the values of build args used by `RUN` steps in the image's history,
-where anyone who can pull the image can read them; VulnPilot warns when it finds one there.
+where anyone who can pull the image can read them; PatchLoop warns when it finds one there.
 Use BuildKit secrets (`RUN --mount=type=secret`) for credentials instead.
 
 ## Trivy and Wiz reports
 
 If you also scan with Trivy or Wiz (for example the container image in CI), pass their JSON
-reports and VulnPilot merges them with its own scan. The same CVE from several tools shows
+reports and PatchLoop merges them with its own scan. The same CVE from several tools shows
 once, with every source listed.
 
 ```sh
 trivy image --scanners vuln --format json -o trivy.json <image>
 wizcli scan container-image <image> --by-policy-hits DISABLED --json-output-file wiz.json
-vulnpilot fix --import trivy.json --import wiz.json
+patchloop fix --import trivy.json --import wiz.json
 ```
 
 Each finding is matched to the lockfile:
@@ -162,7 +164,7 @@ Each finding is matched to the lockfile:
 A project needs no Dockerfile: the lockfile scan covers every Python package it uses.
 Secret findings in an imported report are never read, printed or stored.
 
-## Configuration: `vulnpilot.yml`
+## Configuration: `patchloop.yml`
 
 Optional, in the project folder. Every key is optional; unknown keys are an error.
 
@@ -191,14 +193,14 @@ ignore:                         # hide a finding until a date, with a reason
 
 pr:
   base_branch: main
-  branch: vulnpilot/security-fixes
+  branch: patchloop/security-fixes
   labels: [security, dependencies]   # labels missing from the repo are skipped with a warning
   reviewers: []
   gh_user: null                 # open the PR as this gh account (must be logged in)
   repo: null                    # owner/name; default: read from the origin remote
 ```
 
-`gh_user` lets you keep your usual account active in `gh`: VulnPilot uses that account's
+`gh_user` lets you keep your usual account active in `gh`: PatchLoop uses that account's
 token for its own `gh` and `git push` calls only.
 
 ## What leaves your machine
@@ -213,7 +215,7 @@ token for its own `gh` and `git push` calls only.
 | GitHub | the branch and the PR | `fix` without `--no-push` |
 
 Run data (raw scanner output, test logs, the report) stays in
-`~/.cache/vulnpilot/runs/<run-id>/`.
+`~/.cache/patchloop/runs/<run-id>/`.
 
 ## JavaScript projects (Next.js, React, Node)
 
@@ -227,7 +229,7 @@ lockfile change.
   entry is pinned in `yarn.lock` directly (Berry: `yarn set resolution`).
 - A direct dependency whose range excludes the fix gets the smallest edit in the same
   style (`"4.17.20"` → `"4.17.21"`, `^1.6.0` → `^2.0.1`).
-- When a parent package caps a vulnerable one, VulnPilot first upgrades the parent (npm,
+- When a parent package caps a vulnerable one, PatchLoop first upgrades the parent (npm,
   pnpm). If the parent still caps it, the version is forced with `overrides` (npm),
   `pnpm.overrides` or `resolutions` (yarn), the tests are run, and the PR marks it
   **forced via override** so a reviewer checks it works with that parent.
@@ -260,7 +262,7 @@ only what is still open.
 ## Using it from Python
 
 ```python
-from vulnpilot import scan, fix
+from patchloop import scan, fix
 
 result = scan("path/to/project", min_severity="MEDIUM")
 for f in result.shown:
@@ -270,7 +272,7 @@ outcome = fix("path/to/project", push=False)  # commit to a local branch only
 print(outcome.exit_code, [r.status for r in outcome.report.results])
 ```
 
-Both accept the same settings as `vulnpilot.yml` (`config=` a dict or `Config`), plus
+Both accept the same settings as `patchloop.yml` (`config=` a dict or `Config`), plus
 `imports=`, `images=`, `scanners=`, `build=` and `build_args=`, and return the same models
 the CLI writes to `--json`. Nothing is printed.
 
@@ -286,7 +288,7 @@ the CLI writes to `--json`. Nothing is printed.
 Trusted Publishing (no token stored). It is off until the repository variable
 `PUBLISH_TO_PYPI` is set to `true`. One-time setup:
 
-1. Pick the PyPI name (`vulnpilot` is taken by an unrelated project) and set `name` in
+1. Pick the PyPI name (`patchloop` is taken by an unrelated project) and set `name` in
    `pyproject.toml`.
 2. On pypi.org, add a pending trusted publisher: this repository, workflow `release.yml`,
    environment `pypi`.

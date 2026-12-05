@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from vulnpilot import proc
-from vulnpilot.build import (
+from patchloop import proc
+from patchloop.build import (
     BuildError,
     BuildSpec,
     ImageCheck,
@@ -13,9 +13,9 @@ from vulnpilot.build import (
     compare,
     resolve_build_args,
 )
-from vulnpilot.models import Finding, FixResult, FixStatus, RunReport, Severity, finding_key
-from vulnpilot.pr_body import BodyInput, body
-from vulnpilot.proc import ProcResult
+from patchloop.models import Finding, FixResult, FixStatus, RunReport, Severity, finding_key
+from patchloop.pr_body import BodyInput, body
+from patchloop.proc import ProcResult
 
 SECRET = "fake-build-secret-0123456789"  # noqa: S105 - test marker, not a credential
 

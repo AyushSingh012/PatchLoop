@@ -15,7 +15,7 @@ test:
 integration:
 	uv run pytest -m 'integration and not github'
 
-# Needs VULNPILOT_SANDBOX, VULNPILOT_SANDBOX_REMOTE and (optionally) VULNPILOT_GH_USER.
+# Needs PATCHLOOP_SANDBOX, PATCHLOOP_SANDBOX_REMOTE and (optionally) PATCHLOOP_GH_USER.
 github-test:
 	uv run pytest -m github -rs
 

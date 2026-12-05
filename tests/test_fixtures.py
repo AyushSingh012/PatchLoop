@@ -8,9 +8,9 @@ import pytest
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from vulnpilot.detect import detect_project
-from vulnpilot.js.lockfiles import read_lock
-from vulnpilot.models import JS_MANAGERS, FixStatus, UpgradeMethod
+from patchloop.detect import detect_project
+from patchloop.js.lockfiles import read_lock
+from patchloop.models import JS_MANAGERS, FixStatus, UpgradeMethod
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_DIRS = sorted(p.parent for p in FIXTURES.glob("*/*/fixture.yaml"))

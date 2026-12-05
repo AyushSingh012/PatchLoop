@@ -11,10 +11,10 @@ from types import ModuleType
 import pytest
 from packaging.version import Version
 
+from patchloop.config import Config
+from patchloop.models import ExitCode
+from patchloop.runner import FixError, run_fix
 from tests.conftest import ALL_FIXTURES, fixture_spec
-from vulnpilot.config import Config
-from vulnpilot.models import ExitCode
-from vulnpilot.runner import FixError, run_fix
 
 pytestmark = [
     pytest.mark.integration,

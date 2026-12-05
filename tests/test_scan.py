@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from patchloop import scanner
+from patchloop.cli import app
+from patchloop.config import Config, IgnoreRule
+from patchloop.models import ExitCode, Finding, Project, Severity, finding_key
+from patchloop.scanner import run_scan
 from tests.conftest import ALL_FIXTURES, FIXTURES, fake_osv_runner, fixture_dir, fixture_spec
-from vulnpilot import scanner
-from vulnpilot.cli import app
-from vulnpilot.config import Config, IgnoreRule
-from vulnpilot.models import ExitCode, Finding, Project, Severity, finding_key
-from vulnpilot.scanner import run_scan
 
 cli = CliRunner()
 
@@ -83,7 +83,7 @@ def _patch_runner(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     ) -> scanner.ScanResult:
         return original(path, cfg, only, run=fake_osv_runner(name))
 
-    monkeypatch.setattr("vulnpilot.cli.run_scan", patched)
+    monkeypatch.setattr("patchloop.cli.run_scan", patched)
 
 
 def test_cli_scan_exit_1_and_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

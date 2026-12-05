@@ -1,10 +1,10 @@
 import tomllib
 
+from patchloop.config import ValidateConfig
+from patchloop.fixers.poetry_fix import PIN_GROUP, with_pins
+from patchloop.plan import registry_packages
+from patchloop.validate import install_command
 from tests.conftest import fixture_dir
-from vulnpilot.config import ValidateConfig
-from vulnpilot.fixers.poetry_fix import PIN_GROUP, with_pins
-from vulnpilot.plan import registry_packages
-from vulnpilot.validate import install_command
 
 
 def test_pin_group_sits_beside_existing_groups() -> None:

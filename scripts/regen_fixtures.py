@@ -20,9 +20,9 @@ from pathlib import Path
 
 import yaml
 
-from vulnpilot.fixers.js_fix import lock_command, yarn_cmd
-from vulnpilot.fixers.poetry_fix import with_pins
-from vulnpilot.js import yarn
+from patchloop.fixers.js_fix import lock_command, yarn_cmd
+from patchloop.fixers.poetry_fix import with_pins
+from patchloop.js import yarn
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 

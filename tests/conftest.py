@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from vulnpilot.proc import ProcResult, Runner
+from patchloop.proc import ProcResult, Runner
 
 TESTS = Path(__file__).parent
 FIXTURES = TESTS / "fixtures"
@@ -58,12 +58,12 @@ def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shared_osv_d
     """Keep raw scanner output out of the real ~/.cache during tests."""
     cache = tmp_path / "cache"
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
-    monkeypatch.setenv("VULNPILOT_OFFLINE", "1")  # no KEV / EPSS lookups unless a test asks
-    monkeypatch.setenv("VULNPILOT_OSV_DB", str(shared_osv_db))
+    monkeypatch.setenv("PATCHLOOP_OFFLINE", "1")  # no KEV / EPSS lookups unless a test asks
+    monkeypatch.setenv("PATCHLOOP_OSV_DB", str(shared_osv_db))
     # The same console width on every machine and in CI (the CLI's consoles read the
     # terminal width once, at import).
     monkeypatch.setenv("COLUMNS", "200")
-    from vulnpilot import cli
+    from patchloop import cli
 
     monkeypatch.setattr(cli.console, "width", 200)
     monkeypatch.setattr(cli.err_console, "width", 200)

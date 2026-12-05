@@ -1,7 +1,7 @@
 {
   "SchemaVersion": 2,
   "CreatedAt": "2026-11-15T18:08:51.229602+05:30",
-  "ArtifactName": "vulnpilot-sample:local",
+  "ArtifactName": "patchloop-sample:local",
   "ArtifactType": "container_image",
   "Metadata": {
     "Size": 76539392,
@@ -18,10 +18,10 @@
       "sha256:7b6bf042b620e2b9190b255ecdaab0252dd69149cf51358c27a58ed7d994231e"
     ],
     "RepoTags": [
-      "vulnpilot-sample:local"
+      "patchloop-sample:local"
     ],
     "RepoDigests": [
-      "vulnpilot-sample@sha256:f341acdb78ab951d66ff4a4c1b7d6662a6016716458f41a5c926bc3f74a3aa2a"
+      "patchloop-sample@sha256:f341acdb78ab951d66ff4a4c1b7d6662a6016716458f41a5c926bc3f74a3aa2a"
     ],
     "ImageConfig": {
       "architecture": "arm64",
@@ -150,7 +150,7 @@
   },
   "Results": [
     {
-      "Target": "vulnpilot-sample:local (alpine 3.24.4)",
+      "Target": "patchloop-sample:local (alpine 3.24.4)",
       "Class": "os-pkgs",
       "Type": "alpine",
       "Packages": [

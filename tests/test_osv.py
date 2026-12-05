@@ -3,6 +3,11 @@ from pathlib import Path
 
 import pytest
 
+from patchloop.detect import detect_project
+from patchloop.models import Severity
+from patchloop.proc import ProcResult
+from patchloop.sources.base import SourceError
+from patchloop.sources.osv import OsvSource, parse_osv_json, preferred_id
 from tests.conftest import (
     ALL_FIXTURES,
     UV_FIXTURES,
@@ -11,11 +16,6 @@ from tests.conftest import (
     fixture_spec,
     osv_data,
 )
-from vulnpilot.detect import detect_project
-from vulnpilot.models import Severity
-from vulnpilot.proc import ProcResult
-from vulnpilot.sources.base import SourceError
-from vulnpilot.sources.osv import OsvSource, parse_osv_json, preferred_id
 
 
 @pytest.mark.parametrize("d", ALL_FIXTURES, ids=lambda d: d.name)

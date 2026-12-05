@@ -1,6 +1,6 @@
+from patchloop.detect import detect_project
+from patchloop.lockgraph import LockGraph, load_graph, load_poetry_graph
 from tests.conftest import FIXTURES
-from vulnpilot.detect import detect_project
-from vulnpilot.lockgraph import LockGraph, load_graph, load_poetry_graph
 
 
 def graph(name: str) -> LockGraph:

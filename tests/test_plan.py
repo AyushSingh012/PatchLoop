@@ -1,14 +1,14 @@
 from pathlib import Path
 
+from patchloop.detect import detect_project
+from patchloop.lockgraph import load_graph
+from patchloop.models import Finding, VersionRange, finding_key
+from patchloop.plan import build_plan, candidates, choose_target, ride_along
+from patchloop.pypi import StaticIndex, usable_releases
+from patchloop.sources.merge import annotate, merge_findings
+from patchloop.sources.osv import parse_osv_json
+from patchloop.versions import bump_at, is_affected, is_major_upgrade
 from tests.conftest import FIXTURES, osv_data
-from vulnpilot.detect import detect_project
-from vulnpilot.lockgraph import load_graph
-from vulnpilot.models import Finding, VersionRange, finding_key
-from vulnpilot.plan import build_plan, candidates, choose_target, ride_along
-from vulnpilot.pypi import StaticIndex, usable_releases
-from vulnpilot.sources.merge import annotate, merge_findings
-from vulnpilot.sources.osv import parse_osv_json
-from vulnpilot.versions import bump_at, is_affected, is_major_upgrade
 
 
 def adv(cve: str, *ranges: tuple[str, str | None]) -> Finding:

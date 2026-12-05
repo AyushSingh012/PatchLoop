@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from patchloop.detect import DetectError, detect_project
 from tests.conftest import FIXTURES
-from vulnpilot.detect import DetectError, detect_project
 
 PYPROJECT = '[project]\nname = "demo"\nversion = "0"\n'
 

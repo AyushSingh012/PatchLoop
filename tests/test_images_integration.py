@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from patchloop.config import Config
+from patchloop.images import scan_image
+from patchloop.scanner import run_scan
 from tests.conftest import TESTS, fixture_dir
-from vulnpilot.config import Config
-from vulnpilot.images import scan_image
-from vulnpilot.scanner import run_scan
 
 pytestmark = [
     pytest.mark.integration,
@@ -23,7 +23,7 @@ pytestmark = [
         reason="needs docker, trivy and osv-scanner",
     ),
 ]
-IMAGE = "vulnpilot-sample:local"
+IMAGE = "patchloop-sample:local"
 
 
 @pytest.fixture(scope="module")

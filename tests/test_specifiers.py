@@ -1,7 +1,7 @@
 import pytest
 from packaging.specifiers import SpecifierSet
 
-from vulnpilot.specifiers import (
+from patchloop.specifiers import (
     SpecifierEditError,
     adjust_specifier,
     allows,

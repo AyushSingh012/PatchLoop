@@ -2,8 +2,8 @@ from collections.abc import Sequence
 
 import pytest
 
-from vulnpilot import doctor
-from vulnpilot.proc import ProcResult, Runner, ToolNotFoundError
+from patchloop import doctor
+from patchloop.proc import ProcResult, Runner, ToolNotFoundError
 
 GOOD = {
     "osv-scanner": "osv-scanner version: 2.2.3\ncommit: abc\n",

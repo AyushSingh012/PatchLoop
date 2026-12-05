@@ -1,7 +1,7 @@
 import pytest
 
-from vulnpilot.js.ranges import allows, is_range, raise_range
-from vulnpilot.specifiers import SpecifierEditError
+from patchloop.js.ranges import allows, is_range, raise_range
+from patchloop.specifiers import SpecifierEditError
 
 
 @pytest.mark.parametrize(

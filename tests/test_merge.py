@@ -1,5 +1,5 @@
-from vulnpilot.models import Finding, Severity, SourceHit, finding_key
-from vulnpilot.sources.merge import merge_findings
+from patchloop.models import Finding, Severity, SourceHit, finding_key
+from patchloop.sources.merge import merge_findings
 
 
 def f(

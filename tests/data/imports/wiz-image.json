@@ -6,7 +6,7 @@
   },
   "scanOriginResource": {
     "__typename": "CICDScanOriginContainerImage",
-    "name": "vulnpilot-sample:local"
+    "name": "patchloop-sample:local"
   },
   "status": {
     "state": "SUCCESS",

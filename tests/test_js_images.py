@@ -1,10 +1,10 @@
 import json
 from pathlib import Path
 
+from patchloop.detect import detect_project
+from patchloop.lockgraph import project_lock_versions
+from patchloop.sources.imports import load_import
 from tests.conftest import fixture_dir
-from vulnpilot.detect import detect_project
-from vulnpilot.lockgraph import project_lock_versions
-from vulnpilot.sources.imports import load_import
 
 
 def trivy_node_image(tmp_path: Path) -> Path:

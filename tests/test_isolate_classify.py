@@ -1,6 +1,6 @@
-from vulnpilot.classify import classify, exit_code, same_issue
-from vulnpilot.isolate import TestFn, isolate_breakers
-from vulnpilot.models import (
+from patchloop.classify import classify, exit_code, same_issue
+from patchloop.isolate import TestFn, isolate_breakers
+from patchloop.models import (
     ExitCode,
     Finding,
     FixStatus,
@@ -8,8 +8,8 @@ from vulnpilot.models import (
     ValidationResult,
     finding_key,
 )
-from vulnpilot.plan import Plan
-from vulnpilot.validate import failed_test_names
+from patchloop.plan import Plan
+from patchloop.validate import failed_test_names
 
 
 def up(pkg: str) -> Upgrade:

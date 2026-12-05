@@ -6,17 +6,17 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from patchloop import proc
+from patchloop.cli import app
+from patchloop.config import Config
+from patchloop.images import ImageScanError, parse_scanners, scan_image
+from patchloop.models import ExitCode
+from patchloop.proc import ProcResult
+from patchloop.scanner import run_scan
 from tests.conftest import TESTS, fixture_dir
-from vulnpilot import proc
-from vulnpilot.cli import app
-from vulnpilot.config import Config
-from vulnpilot.images import ImageScanError, parse_scanners, scan_image
-from vulnpilot.models import ExitCode
-from vulnpilot.proc import ProcResult
-from vulnpilot.scanner import run_scan
 
 IMPORTS = TESTS / "data" / "imports"
-IMAGE = "vulnpilot-sample:local"
+IMAGE = "patchloop-sample:local"
 REAL_RUN = proc.run
 
 

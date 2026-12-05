@@ -1,4 +1,4 @@
-"""Keep only the parts of a wizcli JSON report that VulnPilot's tests need.
+"""Keep only the parts of a wizcli JSON report that PatchLoop's tests need.
 
 Usage:  uv run python scripts/scrub_wiz.py <raw.json> <out.json>
 

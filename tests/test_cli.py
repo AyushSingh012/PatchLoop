@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from vulnpilot import doctor
-from vulnpilot.cli import app
-from vulnpilot.models import ExitCode
+from patchloop import doctor
+from patchloop.cli import app
+from patchloop.models import ExitCode
 
 runner = CliRunner()
 
@@ -20,7 +20,7 @@ def checks(ok: bool) -> list[doctor.CheckResult]:
 def test_version() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert "vulnpilot" in result.output
+    assert "patchloop" in result.output
 
 
 @pytest.mark.parametrize(("ok", "code"), [(True, ExitCode.OK), (False, ExitCode.ERROR)])
@@ -32,7 +32,7 @@ def test_doctor_exit_code(monkeypatch: pytest.MonkeyPatch, ok: bool, code: ExitC
 
 
 def test_bad_config_exits_2(tmp_path: Path) -> None:
-    (tmp_path / "vulnpilot.yml").write_text("unknown_key: 1\n", encoding="utf-8")
+    (tmp_path / "patchloop.yml").write_text("unknown_key: 1\n", encoding="utf-8")
     result = runner.invoke(app, ["scan", str(tmp_path)])
     assert result.exit_code == ExitCode.ERROR
     assert "unknown_key" in result.output

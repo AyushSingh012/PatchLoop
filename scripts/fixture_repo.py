@@ -2,7 +2,7 @@
 
 Usage:  uv run python scripts/fixture_repo.py <fixture-name> <dest-dir>
 
-`vulnpilot fix <dest-dir>` then works on it like a real project at a repo root. Used by
+`patchloop fix <dest-dir>` then works on it like a real project at a repo root. Used by
 the integration tests and handy for trying `fix` by hand.
 """
 
@@ -37,7 +37,7 @@ def make_fixture_repo(name: str, dest: Path) -> Path:
         )
 
     git("init", "-q", "-b", "main")
-    # VulnPilot commits in this repo too; give it a local identity of its own.
+    # PatchLoop commits in this repo too; give it a local identity of its own.
     git("config", "user.name", "fixture")
     git("config", "user.email", "fixture@example.invalid")
     git("add", "-A")

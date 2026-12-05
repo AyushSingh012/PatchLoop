@@ -14,17 +14,17 @@ from types import ModuleType
 
 import pytest
 
-from vulnpilot.config import Config
-from vulnpilot.git_ops import TRAILER, GitError
-from vulnpilot.github import PullRequest
-from vulnpilot.pr_body import MARKER
-from vulnpilot.runner import run_fix
+from patchloop.config import Config
+from patchloop.git_ops import TRAILER, GitError
+from patchloop.github import PullRequest
+from patchloop.pr_body import MARKER
+from patchloop.runner import run_fix
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(shutil.which("osv-scanner") is None, reason="osv-scanner not installed"),
 ]
-BRANCH = "vulnpilot/security-fixes"
+BRANCH = "patchloop/security-fixes"
 
 
 def _fixture_repo_module() -> ModuleType:
@@ -131,6 +131,6 @@ def test_branch_with_human_commits_is_never_overwritten(repo: Path) -> None:
     git(repo, "switch", "-q", "main")
     before = remote_sha(repo)
     host = FakeHost()
-    with pytest.raises(GitError, match="holds commits VulnPilot didn't make"):
+    with pytest.raises(GitError, match="holds commits PatchLoop didn't make"):
         run_fix(repo, Config(severity_threshold="LOW"), host=host)
     assert remote_sha(repo) == before and host.events == []

@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from vulnpilot import proc
-from vulnpilot.github import GhCli, GitHubError, PullRequest
-from vulnpilot.proc import ProcResult
+from patchloop import proc
+from patchloop.github import GhCli, GitHubError, PullRequest
+from patchloop.proc import ProcResult
 
 FAKE_TOKEN = "fake-test-token"  # noqa: S105 - not a credential
 
@@ -80,14 +80,14 @@ def test_named_account_token_is_used_only_in_env(gh: FakeGh) -> None:
 def test_active_account_by_default(gh: FakeGh) -> None:
     cli = GhCli("o/r")
     assert cli.push_env() == {}
-    assert cli.find_open("vulnpilot/security-fixes") == PullRequest(
+    assert cli.find_open("patchloop/security-fixes") == PullRequest(
         7, "https://github.com/o/r/pull/7"
     )
 
 
 def test_create_and_decorate(gh: FakeGh, tmp_path: Path) -> None:
     cli = GhCli("o/r")
-    pr = cli.create("main", "vulnpilot/security-fixes", "t", tmp_path / "b.md")
+    pr = cli.create("main", "patchloop/security-fixes", "t", tmp_path / "b.md")
     assert pr.number == 9
     warnings = cli.decorate(pr, ["security", "dependencies"], [])
     assert warnings == ["labels not in the repo, not added: dependencies"]

@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from patchloop.config import Config
+from patchloop.scanner import run_scan
 from tests.conftest import ALL_FIXTURES, fixture_spec
-from vulnpilot.config import Config
-from vulnpilot.scanner import run_scan
 
 pytestmark = [
     pytest.mark.integration,

@@ -3,19 +3,19 @@ from pathlib import Path
 
 import pytest
 
-import vulnpilot
+import patchloop
+from patchloop import scanner
+from patchloop.config import Config
+from patchloop.scanner import ScanResult
 from tests.conftest import fake_osv_runner, fixture_dir
-from vulnpilot import scanner
-from vulnpilot.config import Config
-from vulnpilot.scanner import ScanResult
 
 
 def test_package_exposes_scan_and_fix() -> None:
-    from vulnpilot import fix, scan
+    from patchloop import fix, scan
 
     assert callable(scan) and callable(fix)
     with pytest.raises(AttributeError):
-        vulnpilot.nothing_here  # noqa: B018
+        patchloop.nothing_here  # noqa: B018
 
 
 def test_scan_from_python(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,8 +36,8 @@ def test_scan_from_python(monkeypatch: pytest.MonkeyPatch) -> None:
             build_args=build_args,
         )
 
-    monkeypatch.setattr("vulnpilot.api.run_scan", offline)
-    result = vulnpilot.scan(fixture_dir("tests-break"), min_severity="low")
+    monkeypatch.setattr("patchloop.api.run_scan", offline)
+    result = patchloop.scan(fixture_dir("tests-break"), min_severity="low")
     assert {f.package for f in result.shown} == {"requests", "jinja2"}
-    only_high = vulnpilot.scan(fixture_dir("tests-break"), config={"severity_threshold": "HIGH"})
+    only_high = patchloop.scan(fixture_dir("tests-break"), config={"severity_threshold": "HIGH"})
     assert {f.package for f in only_high.shown} == {"jinja2"}

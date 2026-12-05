@@ -1,4 +1,4 @@
-# Sample image for VulnPilot's import tests; built and scanned by scripts/capture_imports.sh.
+# Sample image for PatchLoop's import tests; built and scanned by scripts/capture_imports.sh.
 # Matches tests/fixtures/uv/tests-break: requests and jinja2 at the lockfile's versions,
 # urllib3 older than the lockfile's (FIXED_IN_SOURCE), setuptools not in the lockfile at
 # all (OUT_OF_SCOPE). Alpine packages are OS findings (OUT_OF_SCOPE).

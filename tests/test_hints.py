@@ -4,19 +4,19 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from patchloop.cli import app
+from patchloop.config import ConfigError
+from patchloop.detect import DetectError
+from patchloop.fixers.base import LockError
+from patchloop.git_ops import GitError
+from patchloop.github import GitHubError
+from patchloop.hints import hint_for
+from patchloop.models import ExitCode
+from patchloop.runner import FixError
+from patchloop.sources.base import SourceError
+from patchloop.sources.imports import ImportFileError
+from patchloop.worktree import WorktreeError
 from tests.conftest import fixture_dir
-from vulnpilot.cli import app
-from vulnpilot.config import ConfigError
-from vulnpilot.detect import DetectError
-from vulnpilot.fixers.base import LockError
-from vulnpilot.git_ops import GitError
-from vulnpilot.github import GitHubError
-from vulnpilot.hints import hint_for
-from vulnpilot.models import ExitCode
-from vulnpilot.runner import FixError
-from vulnpilot.sources.base import SourceError
-from vulnpilot.sources.imports import ImportFileError
-from vulnpilot.worktree import WorktreeError
 
 
 @pytest.mark.parametrize(
@@ -32,7 +32,7 @@ from vulnpilot.worktree import WorktreeError
         (LockError("HTTP 401 Unauthorized"), "credentials"),
         (LockError("No solution found"), "resolver.log"),
         (GitError("git has no user.name / user.email set"), "git config user.name"),
-        (GitError("origin branch 'x' holds commits VulnPilot didn't make"), "delete the branch"),
+        (GitError("origin branch 'x' holds commits PatchLoop didn't make"), "delete the branch"),
         (GitHubError("'x' was pushed, but could not open"), "gh pr create"),
         (GitHubError("someone cannot push to o/r"), "pr.gh_user"),
     ],

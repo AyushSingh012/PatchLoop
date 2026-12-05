@@ -2,7 +2,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from vulnpilot.worktree import prune_stale
+from patchloop.worktree import prune_stale
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -12,7 +12,7 @@ def git(cwd: Path, *args: str) -> str:
     ).stdout  # fmt: skip
 
 
-def test_only_old_vulnpilot_worktrees_are_removed(tmp_path: Path) -> None:
+def test_only_old_patchloop_worktrees_are_removed(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")

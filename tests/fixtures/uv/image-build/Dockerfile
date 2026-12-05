@@ -1,5 +1,5 @@
 # Fixture image: the locked runtime packages on Python/Alpine. FAKE_TOKEN stands in for a
-# secret build arg; the RUN step prints it on purpose so tests can check VulnPilot's
+# secret build arg; the RUN step prints it on purpose so tests can check PatchLoop's
 # build log never contains it.
 FROM python:3.12-alpine
 ARG FAKE_TOKEN

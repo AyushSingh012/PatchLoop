@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-from vulnpilot.config import Config
-from vulnpilot.git_ops import BranchState
-from vulnpilot.github import PullRequest
-from vulnpilot.models import ExitCode, FixResult, FixStatus, RunReport
-from vulnpilot.runner import FixOutcome, _publish
-from vulnpilot.worktree import Worktree
+from patchloop.config import Config
+from patchloop.git_ops import BranchState
+from patchloop.github import PullRequest
+from patchloop.models import ExitCode, FixResult, FixStatus, RunReport
+from patchloop.runner import FixOutcome, _publish
+from patchloop.worktree import Worktree
 
 
 class NoCallsHost:
@@ -45,7 +45,7 @@ def _wt(tmp_path: Path) -> Worktree:
     return Worktree(missing, missing, missing, "", "origin/main", "0" * 40)
 
 
-STATE = BranchState("vulnpilot/security-fixes", None, [])
+STATE = BranchState("patchloop/security-fixes", None, [])
 
 
 def test_introduced_blocks_the_pr(tmp_path: Path) -> None:

@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from vulnpilot.config import Config, ConfigError, load_config
-from vulnpilot.models import Severity
+from patchloop.config import Config, ConfigError, load_config
+from patchloop.models import Severity
 
 
 def write(tmp_path: Path, text: str) -> Path:
-    (tmp_path / "vulnpilot.yml").write_text(text, encoding="utf-8")
+    (tmp_path / "patchloop.yml").write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -17,7 +17,7 @@ def test_defaults_when_file_missing(tmp_path: Path) -> None:
     assert cfg == Config()
     assert cfg.threshold is Severity.HIGH
     assert cfg.allow_major_upgrades is False
-    assert cfg.pr.branch == "vulnpilot/security-fixes"
+    assert cfg.pr.branch == "patchloop/security-fixes"
     assert cfg.validation.install_command("uv") == "uv sync --frozen"
     assert cfg.validation.test_command("uv") == "uv run pytest -q"
     assert cfg.validation.install_command("poetry") == "poetry sync"
@@ -86,7 +86,7 @@ def test_config_file_outside_the_project(tmp_path: Path) -> None:
     outside.write_text("pr:\n  base_branch: develop\n", encoding="utf-8")
     project = tmp_path / "project"
     project.mkdir()
-    (project / "vulnpilot.yml").write_text("pr:\n  base_branch: main\n", encoding="utf-8")
+    (project / "patchloop.yml").write_text("pr:\n  base_branch: main\n", encoding="utf-8")
     assert load_config(project, outside).pr.base_branch == "develop"
     assert load_config(project).pr.base_branch == "main"
     with pytest.raises(ConfigError, match="no such config file"):

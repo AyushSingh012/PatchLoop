@@ -7,13 +7,13 @@ import pytest
 from jsonschema import Draft4Validator
 from typer.testing import CliRunner
 
+from patchloop import scanner
+from patchloop.cli import app
+from patchloop.config import Config
+from patchloop.models import FixResult, FixStatus, Severity
+from patchloop.report.sarif import build_sarif, remaining
+from patchloop.scanner import run_scan
 from tests.conftest import FIXTURES, TESTS, fake_osv_runner
-from vulnpilot import scanner
-from vulnpilot.cli import app
-from vulnpilot.config import Config
-from vulnpilot.models import FixResult, FixStatus, Severity
-from vulnpilot.report.sarif import build_sarif, remaining
-from vulnpilot.scanner import run_scan
 
 SCHEMA = json.loads((TESTS / "data" / "sarif-schema-2.1.0.json").read_text("utf-8"))
 PROJECT = FIXTURES / "uv" / "tests-break"
@@ -46,7 +46,7 @@ def test_scan_sarif_passes_the_schema_and_points_at_the_lockfile() -> None:
     region = jinja["locations"][0]["physicalLocation"]["region"]
     line = (PROJECT / "uv.lock").read_text("utf-8").splitlines()[region["startLine"] - 1]
     assert line == 'name = "jinja2"'
-    assert jinja["partialFingerprints"]["vulnpilotFindingKey/v1"].startswith("PyPI|jinja2|")
+    assert jinja["partialFingerprints"]["patchloopFindingKey/v1"].startswith("PyPI|jinja2|")
     image_only = [r for r in run["results"] if "not in the lockfile" in r["message"]["text"]]
     assert image_only and all(
         "region" not in r["locations"][0]["physicalLocation"] for r in image_only
@@ -90,7 +90,7 @@ def test_cli_scan_writes_sarif(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     def patched(path: Path, cfg: Config, only: Any = None, **kw: Any) -> scanner.ScanResult:
         return original(path, cfg, only, run=fake_osv_runner("tests-break"), **kw)
 
-    monkeypatch.setattr("vulnpilot.cli.run_scan", patched)
+    monkeypatch.setattr("patchloop.cli.run_scan", patched)
     out = tmp_path / "scan.sarif"
     result = CliRunner().invoke(app, ["scan", str(PROJECT), "--sarif", str(out)])
     assert out.is_file(), result.output

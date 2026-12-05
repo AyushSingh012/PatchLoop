@@ -1,6 +1,6 @@
 import pytest
 
-from vulnpilot.models import FixStatus, Severity, finding_key, normalize_package
+from patchloop.models import FixStatus, Severity, finding_key, normalize_package
 
 
 def test_key_has_no_version_and_is_alias_order_independent() -> None:

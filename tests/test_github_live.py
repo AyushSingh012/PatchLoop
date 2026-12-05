@@ -3,9 +3,9 @@
 The sandbox repo's main branch is reset to a fixture on every run, so use a repo that
 holds nothing else. Skipped unless these are set:
 
-    VULNPILOT_SANDBOX         owner/name, e.g. someone/vulnpilot-sandbox
-    VULNPILOT_SANDBOX_REMOTE  git URL to push to, e.g. git@github.com:someone/vulnpilot-sandbox.git
-    VULNPILOT_GH_USER         gh account that can push there (optional; else the active one)
+    PATCHLOOP_SANDBOX         owner/name, e.g. someone/patchloop-sandbox
+    PATCHLOOP_SANDBOX_REMOTE  git URL to push to, e.g. git@github.com:someone/patchloop-sandbox.git
+    PATCHLOOP_GH_USER         gh account that can push there (optional; else the active one)
 
 Run with:  make github-test
 """
@@ -21,15 +21,15 @@ from types import ModuleType
 
 import pytest
 
-from vulnpilot.config import Config, PRConfig
-from vulnpilot.models import ExitCode
-from vulnpilot.pr_body import MARKER
-from vulnpilot.runner import run_fix
+from patchloop.config import Config, PRConfig
+from patchloop.models import ExitCode
+from patchloop.pr_body import MARKER
+from patchloop.runner import run_fix
 
-SANDBOX = os.environ.get("VULNPILOT_SANDBOX", "")
-REMOTE = os.environ.get("VULNPILOT_SANDBOX_REMOTE", "")
-GH_USER = os.environ.get("VULNPILOT_GH_USER") or None
-BRANCH = "vulnpilot/security-fixes"
+SANDBOX = os.environ.get("PATCHLOOP_SANDBOX", "")
+REMOTE = os.environ.get("PATCHLOOP_SANDBOX_REMOTE", "")
+GH_USER = os.environ.get("PATCHLOOP_GH_USER") or None
+BRANCH = "patchloop/security-fixes"
 
 pytestmark = [
     pytest.mark.integration,
