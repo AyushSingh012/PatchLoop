@@ -1,0 +1,27 @@
+description: 'A workspace: two members share the root lockfile; tests run per member.'
+manager: yarn
+seed:
+  minimist: 1.2.5
+expected:
+  scan:
+  - package: lodash
+    installed: 4.17.20
+    advisory: CVE-2021-23337
+  - package: minimist
+    installed: 1.2.5
+    advisory: CVE-2021-44906
+    direct: false
+  fix:
+    exit_code: 0
+    results:
+    - package: lodash
+      status: FIXED_AND_VALIDATED
+      method: raise-bound
+      min_to_version: 4.17.21
+    - package: minimist
+      status: FIXED_AND_VALIDATED
+      method: lock-upgrade
+      min_to_version: 1.2.6
+    changed_files:
+    - yarn.lock
+    - packages/web/package.json

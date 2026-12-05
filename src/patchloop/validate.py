@@ -51,11 +51,17 @@ def _js_runner(manager: str) -> str:
 
 
 def install_command(
-    cfg: ValidateConfig, manager: Manager, env: dict[str, str], project_dir: Path | None = None
+    cfg: ValidateConfig,
+    manager: Manager,
+    env: dict[str, str],
+    project_dir: Path | None = None,
+    workspace: bool = False,
 ) -> str:
     """The configured install command, else the manager's default for its version."""
     if cfg.install:
         return cfg.install
+    if manager == "uv" and workspace:
+        return "uv sync --frozen --all-packages"
     if manager == "npm":
         return "npm ci"
     if manager == "pnpm":
@@ -69,17 +75,40 @@ def install_command(
     return cfg.install_command(manager)
 
 
-def test_command(cfg: ValidateConfig, manager: Manager, project_dir: Path) -> str | None:
+def _has_js_tests(project_dir: Path) -> bool:
+    if not (project_dir / "package.json").is_file():
+        return False
+    test = str((read_manifest(project_dir).get("scripts") or {}).get("test", ""))
+    return bool(test.strip()) and _NPM_PLACEHOLDER not in test
+
+
+def test_command(
+    cfg: ValidateConfig, manager: Manager, project_dir: Path, workspace: bool = False
+) -> str | None:
     """The configured test command, else the manager's default; None = no tests."""
     if manager not in JS_MANAGERS:
+        if manager == "uv" and workspace and cfg.test is None:
+            return "uv run --all-packages pytest -q"
         return cfg.test_command(manager)
     if cfg.test is not None:
         return None if cfg.test.strip().lower() == NO_TESTS else cfg.test
-    scripts = (read_manifest(project_dir).get("scripts") or {}) if project_dir.is_dir() else {}
-    test = str(scripts.get("test", ""))
-    if not test.strip() or _NPM_PLACEHOLDER in test:
+    if not _has_js_tests(project_dir):
         return None  # the project has no tests to run
     return f"{_js_runner(manager)} test"
+
+
+def test_commands(
+    cfg: ValidateConfig, manager: Manager, project_dir: Path, members: list[str] | None = None
+) -> list[tuple[str, str]]:
+    """(folder relative to the project, command) for each test run.
+
+    A workspace runs the root's ``test`` script when it has one; otherwise each member's.
+    """
+    root = test_command(cfg, manager, project_dir, workspace=bool(members))
+    if root is not None or manager not in JS_MANAGERS or cfg.test is not None or not members:
+        return [("", root)] if root else []
+    runner = f"{_js_runner(manager)} test"
+    return [(m, runner) for m in members if _has_js_tests(project_dir / m)]
 
 
 def failed_test_names(output: str) -> list[str]:
@@ -102,11 +131,16 @@ class Validator:
         manager: Manager,
         env: dict[str, str],
         logs_dir: Path,
+        members: list[str] | None = None,
     ) -> None:
         self.project_dir = project_dir
-        self.install_cmd = shlex.split(install_command(cfg, manager, env, project_dir))
-        test = test_command(cfg, manager, project_dir)
-        self.test_cmd = shlex.split(test) if test else None
+        self.install_cmd = shlex.split(
+            install_command(cfg, manager, env, project_dir, workspace=bool(members))
+        )
+        self.tests = [
+            (where, shlex.split(cmd))
+            for where, cmd in test_commands(cfg, manager, project_dir, members)
+        ]
         self.timeout = cfg.timeout_minutes * 60
         self.retries = cfg.retries
         self.env = env
@@ -114,13 +148,14 @@ class Validator:
 
     @property
     def tests_enabled(self) -> bool:
-        return self.test_cmd is not None
+        return bool(self.tests)
 
-    def _exec(self, cmd: list[str], log: Path) -> tuple[bool, str]:
+    def _exec(self, cmd: list[str], log: Path, where: str = "") -> tuple[bool, str]:
+        cwd = self.project_dir / where if where else self.project_dir
         with log.open("a", encoding="utf-8") as fh:
-            fh.write(f"$ {shlex.join(cmd)}\n")
+            fh.write(f"$ {f'(cd {where}) ' if where else ''}{shlex.join(cmd)}\n")
             try:
-                result = proc.run(cmd, cwd=self.project_dir, timeout=self.timeout, env=self.env)
+                result = proc.run(cmd, cwd=cwd, timeout=self.timeout, env=self.env)
             except ToolNotFoundError:
                 fh.write(f"{cmd[0]}: not found\n")
                 return False, f"{cmd[0]}: not found"
@@ -131,11 +166,21 @@ class Validator:
             fh.write(output + f"\n[exit {result.returncode}]\n\n")
         return result.ok, output
 
+    def _run_tests(self, where: str, cmd: list[str], log: Path) -> list[str]:
+        """Failing test names (empty when the tests pass), retrying flaky runs."""
+        failed: list[str] = []
+        for _ in range(self.retries + 1):
+            ok, output = self._exec(cmd, log, where)
+            if ok:
+                return []
+            failed = failed_test_names(output) or ["<tests failed; see log>"]
+        return [f"{where}: {name}" for name in failed] if where else failed
+
     def run(self, label: str) -> ValidationResult:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         log = self.logs_dir / f"{label}.log"
         log.unlink(missing_ok=True)
-        ok, output = self._exec(self.install_cmd, log)
+        ok, _ = self._exec(self.install_cmd, log)
         if not ok:
             return ValidationResult(
                 ran=self.tests_enabled,
@@ -143,12 +188,11 @@ class Validator:
                 failed_tests=[INSTALL_FAILED],
                 log_path=str(log),
             )
-        if self.test_cmd is None:
+        if not self.tests:
             return ValidationResult(ran=False, passed=True, log_path=str(log))
         failed: list[str] = []
-        for _ in range(self.retries + 1):
-            ok, output = self._exec(self.test_cmd, log)
-            if ok:
-                return ValidationResult(ran=True, passed=True, log_path=str(log))
-            failed = failed_test_names(output) or ["<tests failed; see log>"]
-        return ValidationResult(ran=True, passed=False, failed_tests=failed, log_path=str(log))
+        for where, cmd in self.tests:
+            failed += self._run_tests(where, cmd, log)
+        return ValidationResult(
+            ran=True, passed=not failed, failed_tests=failed[:MAX_FAILED_NAMES], log_path=str(log)
+        )

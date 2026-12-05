@@ -1,6 +1,6 @@
 """Save real osv-scanner output for each fixture, for offline unit tests.
 
-Usage:  uv run python scripts/capture_osv.py
+Usage:  uv run python scripts/capture_osv.py [fixture-name ...]   (default: every fixture)
 
 Writes tests/data/osv/<fixture>.json. The absolute lockfile path is replaced with a
 path relative to the repo, so no local directory names end up in the repository.
@@ -38,11 +38,12 @@ def capture(fixture_dir: Path) -> None:
     print(f"ok   {fixture_dir.name}")
 
 
-def main() -> int:
+def main(names: list[str]) -> int:
     for spec in sorted(FIXTURES.glob("*/*/fixture.yaml")):
-        capture(spec.parent)
+        if not names or spec.parent.name in names:
+            capture(spec.parent)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

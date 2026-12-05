@@ -70,7 +70,7 @@ class PoetryFixer:
         self._lock_cmd = ["poetry", "lock"]
         if poetry_major(self.env) < 2:
             self._lock_cmd.append("--no-update")
-        self.pyproject_changes: dict[str, list[tuple[str, str]]] = {}
+        self.manifest_changes: dict[str, list[tuple[str, str, str]]] = {}
         self.resolver_errors: dict[str, str] = {}
         """package -> Poetry's full message, written to the run log."""
 
@@ -99,7 +99,7 @@ class PoetryFixer:
                     text, changes = raise_to(text, u.package, u.to_version)
                 except SpecifierEditError as exc:
                     raise LockError(str(exc)) from exc
-                self.pyproject_changes[u.package] = changes
+                self.manifest_changes[u.package] = [("pyproject.toml", o, n) for o, n in changes]
         try:
             pins = {u.package: u.to_version for u in upgrades}
             self.pyproject.write_text(with_pins(text, pins), encoding="utf-8")

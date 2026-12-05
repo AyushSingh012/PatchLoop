@@ -201,10 +201,22 @@ def read_lock(manager: str, lockfile: Path) -> JsLock:
     return READERS[manager](lockfile)
 
 
-def load_js_graph(project_dir: Path, manager: str, lockfile: Path) -> LockGraph:
+def load_js_graph(
+    project_dir: Path, manager: str, lockfile: Path, members: list[str] | None = None
+) -> LockGraph:
+    """Direct dependencies of the project, or of every workspace member together."""
     manifest = read_manifest(project_dir)
     lock = read_lock(manager, lockfile)
     runtime, dev = manifest_deps(manifest)
+    own = {str(manifest.get("name") or "").lower()}
+    for member in members or []:
+        m = read_manifest(project_dir / member)
+        own.add(str(m.get("name") or "").lower())
+        r, d = manifest_deps(m)
+        runtime |= r
+        dev |= d
+    runtime -= own  # members depend on each other through workspace links
+    dev = dev - runtime - own
     root = str(manifest.get("name") or project_dir.name).lower()
     graph = LockGraph(root=root, ecosystem="npm", direct=runtime, direct_dev=dev)
     graph.edges = {k: set(v) for k, v in lock.edges.items()}

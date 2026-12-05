@@ -10,6 +10,13 @@ from typing import Any
 from patchloop import proc
 from patchloop.models import Manager, Project
 from patchloop.proc import ToolNotFoundError
+from patchloop.workspaces import (
+    enclosing_workspace,
+    expand,
+    find_projects,
+    js_patterns,
+    uv_patterns,
+)
 
 
 class DetectError(Exception):
@@ -30,13 +37,6 @@ def project_name(pyproject: dict[str, Any]) -> str | None:
     return str(name) if name else None
 
 
-def _is_uv_workspace(pyproject: dict[str, Any], lockfile: Path) -> bool:
-    if "workspace" in pyproject.get("tool", {}).get("uv", {}):
-        return True
-    members = _read_toml(lockfile).get("manifest", {}).get("members", [])
-    return len(members) > 1
-
-
 def _commit_sha(root: Path) -> str | None:
     try:
         result = proc.run(["git", "rev-parse", "HEAD"], cwd=root, timeout=10)
@@ -48,20 +48,39 @@ def _commit_sha(root: Path) -> str | None:
 _JS_LOCKS = (("pnpm", "pnpm-lock.yaml"), ("yarn", "yarn.lock"), ("npm", "package-lock.json"))
 
 
-def _detect_js(root: Path) -> tuple[Manager, Path] | None:
+def _not_a_project(root: Path, what: str) -> DetectError:
+    """No project here: point at the workspace above, or at the projects below."""
+    above = enclosing_workspace(root)
+    if above is not None:
+        return DetectError(
+            f"{root} is a member of the workspace at {above}; run PatchLoop on {above} "
+            "(the lockfile there covers every member)"
+        )
+    below = find_projects(root)
+    if below:
+        listed = ", ".join(below[:10]) + (f" and {len(below) - 10} more" if len(below) > 10 else "")
+        return DetectError(
+            f"{what} in {root}; it holds separate projects: {listed}. "
+            "Run PatchLoop on each folder (each gets its own PR)"
+        )
+    return DetectError(f"{what} in {root}")
+
+
+def _detect_js(root: Path) -> tuple[Manager, Path, list[str]] | None:
     if not (root / "package.json").is_file():
         return None
     try:
         manifest = json.loads((root / "package.json").read_text("utf-8"))
     except json.JSONDecodeError as exc:
         raise DetectError(f"{root / 'package.json'} is not valid JSON: {exc}") from exc
-    if manifest.get("workspaces") or (root / "pnpm-workspace.yaml").is_file():
-        raise DetectError(
-            f"{root} is a JavaScript workspace (monorepo); workspaces are not supported yet"
-        )
+    patterns = js_patterns(root, manifest)
+    members = expand(root, patterns, "package.json") if patterns else []
     for manager, name in _JS_LOCKS:
         if (root / name).is_file():
-            return manager, root / name  # type: ignore[return-value]
+            return manager, root / name, members  # type: ignore[return-value]
+    above = enclosing_workspace(root)
+    if above is not None:
+        raise _not_a_project(root, "")
     raise DetectError(
         f"no package-lock.json, pnpm-lock.yaml or yarn.lock in {root}; "
         "run `npm install`, `pnpm install` or `yarn install` and commit the lockfile first"
@@ -81,23 +100,25 @@ def detect_project(path: Path, base_branch: str = "main") -> Project:
                 lockfile=js[1],
                 commit_sha=_commit_sha(root),
                 base_branch=base_branch,
+                members=js[2],
             )
     if not pyproject_path.is_file():
-        raise DetectError(f"no pyproject.toml or package.json in {root}")
+        raise _not_a_project(root, "no pyproject.toml or package.json")
     pyproject = _read_toml(pyproject_path)
 
     uv_lock = root / "uv.lock"
     poetry_lock = root / "poetry.lock"
+    members: list[str] = []
     if uv_lock.is_file():
-        if _is_uv_workspace(pyproject, uv_lock):
-            raise DetectError(
-                f"{root} is a uv workspace (several projects, one uv.lock); "
-                "workspaces are not supported in v1"
-            )
         manager, lockfile = "uv", uv_lock
+        ws = uv_patterns(pyproject)
+        if ws is not None:
+            members = expand(root, ws[0], "pyproject.toml", ws[1])
     elif poetry_lock.is_file():
         manager, lockfile = "poetry", poetry_lock
     else:
+        if enclosing_workspace(root) is not None:
+            raise _not_a_project(root, "")
         raise DetectError(
             f"no uv.lock or poetry.lock in {root}; run `uv lock` or `poetry lock` first"
         )
@@ -108,4 +129,5 @@ def detect_project(path: Path, base_branch: str = "main") -> Project:
         lockfile=lockfile,
         commit_sha=_commit_sha(root),
         base_branch=base_branch,
+        members=members,
     )

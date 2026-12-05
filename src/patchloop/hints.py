@@ -52,6 +52,16 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     (ImageScanError, "", "check the image name; it must be local (`docker image ls`) or pullable"),
     (
         DetectError,
+        "separate projects",
+        "run it once per folder, e.g. `patchloop fix backend`; each folder gets its own PR branch",
+    ),
+    (
+        DetectError,
+        "member of the workspace",
+        "run it on the workspace root; one run fixes every member through the shared lockfile",
+    ),
+    (
+        DetectError,
         "no pyproject.toml",
         "run it on the project folder: `patchloop scan path/to/project`",
     ),
@@ -59,11 +69,6 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
         DetectError,
         "no uv.lock or poetry.lock",
         "create and commit a lockfile first: `uv lock` or `poetry lock`",
-    ),
-    (
-        DetectError,
-        "workspace",
-        "workspaces / monorepos are not supported yet; run it on a single-project repo",
     ),
     (
         DetectError,

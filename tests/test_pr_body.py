@@ -82,11 +82,14 @@ RPT = report(
         (f("pip", "CVE-2024-7"), FixStatus.STILL_PRESENT, None, "a | pipe in the note"),
     ]
 )
-CHANGES = {"requests": [("requests==1.0", "requests==2.33.0")]}
+CHANGES = {"requests": [("pyproject.toml", "requests==1.0", "requests==2.33.0")]}
 
 
 def test_title_counts_fixed_and_names_packages() -> None:
     assert title(RPT) == "PatchLoop: fix 3 vulnerabilities (requests, urllib3)"
+    assert (
+        title(RPT, "apps/web") == "PatchLoop: fix 3 vulnerabilities in apps/web (requests, urllib3)"
+    )
 
 
 def test_body_lists_every_finding_in_its_section() -> None:

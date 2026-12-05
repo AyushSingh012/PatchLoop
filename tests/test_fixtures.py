@@ -81,10 +81,11 @@ def test_fixture_is_complete(d: Path) -> None:
     spec = load(d)
     if spec.manager in JS_MANAGERS:
         assert (d / "package.json").is_file()
-        assert list((d / "test").glob("*.test.mjs")), "fixture needs its own tests"
+        tests = [p for p in d.rglob("*.test.mjs") if "node_modules" not in p.parts]
+        assert tests, "fixture needs its own tests"
     else:
         assert (d / "pyproject.toml").is_file()
-        assert list((d / "tests").glob("test_*.py")), "fixture needs its own tests"
+        assert list(d.glob("**/tests/test_*.py")), "fixture needs its own tests"
     assert lockfile(d).is_file(), "run scripts/regen_fixtures.py"
 
 

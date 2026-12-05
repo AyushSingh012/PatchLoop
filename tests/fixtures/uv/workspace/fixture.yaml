@@ -1,0 +1,14 @@
+description: A uv workspace; one member pins requests, the other gets urllib3 through it.
+manager: uv
+seed:
+  urllib3: 2.2.1
+expected:
+  scan:
+    - {package: requests, installed: 2.31.0, advisory: CVE-2024-35195}
+    - {package: urllib3, installed: 2.2.1, advisory: CVE-2024-37891, direct: false}
+  fix:
+    exit_code: 0
+    changed_files: [packages/api/pyproject.toml, uv.lock]
+    results:
+      - {package: requests, status: FIXED_AND_VALIDATED, method: raise-bound, min_to_version: 2.32.4}
+      - {package: urllib3, status: FIXED_AND_VALIDATED, method: lock-upgrade, min_to_version: 2.5.0}

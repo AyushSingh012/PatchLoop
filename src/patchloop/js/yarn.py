@@ -60,7 +60,11 @@ def _name_of(descriptor: str) -> str:
 # --- Berry -----------------------------------------------------------------------------
 
 
-def berry_descriptors(lockfile: Path, package: str, only_from: str | None) -> list[str]:
+def berry_descriptors(
+    lockfile: Path, package: str, only_from: str | None, skip_version: str | None = None
+) -> list[str]:
+    """Descriptors of ``package`` (optionally only those locked at ``only_from``, and never
+    those already locked at ``skip_version``)."""
     data = yaml.safe_load(lockfile.read_text("utf-8")) or {}
     out = []
     for key, entry in data.items():
@@ -68,6 +72,8 @@ def berry_descriptors(lockfile: Path, package: str, only_from: str | None) -> li
             continue
         if only_from is not None and str(entry.get("version")) != only_from:
             continue
+        if skip_version is not None and str(entry.get("version")) == skip_version:
+            continue  # yarn fails on `set resolution` to the version it already has
         for descriptor in str(key).split(","):
             descriptor = descriptor.strip()
             if _name_of(descriptor).lower() == package.lower() and "@npm:" in descriptor:
@@ -83,13 +89,16 @@ def berry_pin(
     version: str,
     only_from: str | None = None,
 ) -> int:
-    """Pin every matching range of ``package`` to ``version``; return how many were pinned."""
+    """Pin every matching range of ``package`` to ``version``; return how many are at it.
+
+    Ranges already locked at ``version`` count as pinned without a yarn call."""
+    already = len(berry_descriptors(lockfile, package, version))
     pinned = 0
-    for descriptor in berry_descriptors(lockfile, package, only_from):
+    for descriptor in berry_descriptors(lockfile, package, only_from, skip_version=version):
         if allows(_range_of(descriptor), version):
             run([*yarn, "set", "resolution", descriptor, f"npm:{version}"])
             pinned += 1
-    return pinned
+    return pinned + already
 
 
 # --- Classic ---------------------------------------------------------------------------

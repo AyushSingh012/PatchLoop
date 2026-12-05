@@ -7,6 +7,7 @@ commit -> push -> open or update the PR (or, with --no-push, a local branch + bo
 
 from __future__ import annotations
 
+import re
 import shlex
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -55,6 +56,7 @@ from patchloop.plan import Plan, build_plan
 from patchloop.pr_body import BodyInput, render
 from patchloop.pypi import PyPIIndex, ReleaseIndex
 from patchloop.scanner import ScanResult, cache_dir, image_reports, new_run_id, scan_project
+from patchloop.specifiers import allows as pyproject_allows
 from patchloop.validate import INSTALL_FAILED, Validator, tool_env
 from patchloop.worktree import Worktree, allowed_files, changed_files, worktree
 
@@ -112,7 +114,8 @@ class FixOutcome:
     kept: list[Upgrade] = field(default_factory=list)
     scan: ScanResult | None = None
     changed: list[str] = field(default_factory=list)
-    pyproject_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    manifest_changes: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
+    """package -> (file, old, new) edits to package.json / pyproject.toml."""
     manifest: str = "pyproject.toml"
     worktree_path: Path | None = None
     ref: str = ""
@@ -138,6 +141,15 @@ def _priority(scan: ScanResult) -> dict[str, int]:
     for f in scan.shown:
         best[f.package] = max(best.get(f.package, 0), f.severity.rank)
     return best
+
+
+def pr_branch(cfg: Config, project_rel: str) -> str:
+    """The configured branch; by default one per project folder, so a repo holding several
+    projects gets one PR for each."""
+    if "branch" in cfg.pr.model_fields_set or not project_rel:
+        return cfg.pr.branch
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", project_rel).strip("-.").lower()
+    return f"{cfg.pr.branch}-{slug}" if slug else cfg.pr.branch
 
 
 def run_fix(
@@ -190,7 +202,7 @@ def run_fix(
         outcome.ref = wt.ref
         outcome.run_dir = run_dir
         outcome.display_name = wt.project_rel or origin.root.name
-        outcome.branch = cfg.pr.branch
+        outcome.branch = pr_branch(cfg, wt.project_rel)
         if state is not None:
             _publish(outcome, wt, cfg, state, host if push_pr else None)
         return outcome
@@ -200,7 +212,7 @@ def _preflight(
     wt: Worktree, cfg: Config, push_pr: bool, host: PRHost | None
 ) -> tuple[PRHost | None, BranchState]:
     """Before any slow work: can we push, and is the PR branch ours to rebuild?"""
-    branch = cfg.pr.branch
+    branch = pr_branch(cfg, wt.project_rel)
     if not push_pr:
         state = branch_state(wt.repo_root, branch, wt.commit_sha, remote=False)
         if state.foreign:
@@ -256,8 +268,9 @@ def _publish(
         BodyInput(
             report=report,
             base_ref=wt.ref,
-            pyproject_changes=outcome.pyproject_changes,
+            manifest_changes=outcome.manifest_changes,
             manifest=outcome.manifest,
+            project_rel=wt.project_rel,
             image_check=outcome.image_check,
         )
     )
@@ -318,29 +331,37 @@ def _fix_in_worktree(
         imports=[*imports, *built_before],
     )  # fmt: skip
     graph = load_graph(project)
-    manifest_text = (project.root / MANIFEST[project.manager]).read_text(encoding="utf-8")
+    manifest_texts = [m.read_text(encoding="utf-8") for m in project.manifests()]
     js = project.manager in JS_MANAGERS
+    allows_one = js_manifest.manifest_allows if js else pyproject_allows
+
+    def allows_all(_text: str, package: str, version: str) -> bool:
+        """Every manifest (the root and each workspace member) allows ``version``."""
+        return all(allows_one(text, package, version) for text in manifest_texts)
+
     plan = build_plan(
         before.shown,
         graph,
-        manifest_text,
+        manifest_texts[0],
         project.lockfile,
         index or (NpmIndex() if js else PyPIIndex()),
         cfg.allow_major_upgrades,
         extras=before.below_threshold,
         registry=read_lock(project.manager, project.lockfile).registry if js else None,
-        manifest_allows=js_manifest.manifest_allows if js else None,
+        manifest_allows=allows_all,
     )
     rank = _priority(before)
     plan.upgrades.sort(key=lambda u: (-rank.get(u.package, 0), u.package))
 
     fixer: UvFixer | PoetryFixer | JsFixer
     if js:
-        fixer = JsFixer(project.root, project.manager, project.lockfile, graph, env)
+        fixer = JsFixer(
+            project.root, project.manager, project.lockfile, graph, env, project.members
+        )
     elif project.manager == "poetry":
         fixer = PoetryFixer(project.root, graph, env)
     else:
-        fixer = UvFixer(project.root, graph, env)
+        fixer = UvFixer(project.root, graph, env, project.members)
     resolvable, blocked = fixer.resolve_each(plan.upgrades)
     if fixer.resolver_errors:
         (run_dir / "logs").mkdir(parents=True, exist_ok=True)
@@ -354,7 +375,9 @@ def _fix_in_worktree(
         outcome.dry_run = True
         return outcome
 
-    validator = Validator(project.root, cfg.validation, project.manager, env, run_dir / "logs")
+    validator = Validator(
+        project.root, cfg.validation, project.manager, env, run_dir / "logs", project.members
+    )
     fixer.restore()
     baseline = validator.run("baseline")
     if not baseline.passed:
@@ -395,13 +418,12 @@ def _fix_in_worktree(
     fixer.apply(kept)  # leave exactly the kept upgrades in place
     outcome.kept = kept
     outcome.manifest = MANIFEST[project.manager]
-    outcome.pyproject_changes = {
-        k: v for k, v in fixer.pyproject_changes.items() if k in {u.package for u in kept}
+    outcome.manifest_changes = {
+        k: v for k, v in fixer.manifest_changes.items() if k in {u.package for u in kept}
     }
     changed = changed_files(wt)
-    unexpected = sorted(
-        set(changed) - allowed_files(wt, project.lockfile.name, MANIFEST[project.manager])
-    )
+    expected = [project.lockfile.name, *(project.manifest_label(m) for m in project.manifests())]
+    unexpected = sorted(set(changed) - allowed_files(wt, expected))
     if unexpected:
         fixer.restore()
         raise FixError(

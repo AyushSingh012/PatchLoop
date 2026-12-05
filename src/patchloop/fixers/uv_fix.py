@@ -21,20 +21,32 @@ def _last_lines(text: str, n: int = 4) -> str:
 
 
 class UvFixer:
-    def __init__(self, project_dir: Path, graph: LockGraph, env: dict[str, str]) -> None:
+    def __init__(
+        self,
+        project_dir: Path,
+        graph: LockGraph,
+        env: dict[str, str],
+        members: list[str] | None = None,
+    ) -> None:
         self.project_dir = project_dir
         self.pyproject = project_dir / "pyproject.toml"
+        self.manifests = [
+            self.pyproject,
+            *(project_dir / m / "pyproject.toml" for m in members or []),
+        ]
         self.lockfile = project_dir / "uv.lock"
         self.graph = graph
         self.env = env
-        self._orig_pyproject = self.pyproject.read_bytes()
+        self._orig = {p: p.read_bytes() for p in self.manifests}
         self._orig_lock = self.lockfile.read_bytes()
-        self.pyproject_changes: dict[str, list[tuple[str, str]]] = {}
+        self.manifest_changes: dict[str, list[tuple[str, str, str]]] = {}
+        """package -> (file, old, new) requirement edits."""
         self.resolver_errors: dict[str, str] = {}
         """package -> uv's full message, written to the run log."""
 
     def restore(self) -> None:
-        self.pyproject.write_bytes(self._orig_pyproject)
+        for path, data in self._orig.items():
+            path.write_bytes(data)
         self.lockfile.write_bytes(self._orig_lock)
 
     def _lock(self, upgrades: list[Upgrade]) -> None:
@@ -54,15 +66,22 @@ class UvFixer:
         self.restore()
         if not upgrades:
             return
-        text = self._orig_pyproject.decode("utf-8")
+        texts = {p: data.decode("utf-8") for p, data in self._orig.items()}
         for u in upgrades:
-            if u.method == "raise-bound":
+            if u.method != "raise-bound":
+                continue
+            edits: list[tuple[str, str, str]] = []
+            for path, text in texts.items():
                 try:
-                    text, changes = raise_to(text, u.package, u.to_version)
+                    texts[path], changes = raise_to(text, u.package, u.to_version)
                 except SpecifierEditError as exc:
                     raise LockError(str(exc)) from exc
-                self.pyproject_changes[u.package] = changes
-        self.pyproject.write_text(text, encoding="utf-8")
+                label = path.relative_to(self.project_dir).as_posix()
+                edits += [(label, old, new) for old, new in changes]
+            self.manifest_changes[u.package] = edits
+        for path, text in texts.items():
+            if text != self._orig[path].decode("utf-8"):
+                path.write_text(text, encoding="utf-8")
         try:
             self._lock(upgrades)
         except LockError:

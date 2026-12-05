@@ -146,6 +146,7 @@ def changed_files(wt: Worktree) -> list[str]:
     return sorted(f for f in files if not _is_tool_file(f))
 
 
-def allowed_files(wt: Worktree, lockfile_name: str, manifest: str = "pyproject.toml") -> set[str]:
+def allowed_files(wt: Worktree, files: list[str]) -> set[str]:
+    """``files`` (relative to the project) as paths relative to the repo root."""
     prefix = f"{wt.project_rel}/" if wt.project_rel else ""
-    return {f"{prefix}{manifest}", f"{prefix}{lockfile_name}"}
+    return {f"{prefix}{f}" for f in files}

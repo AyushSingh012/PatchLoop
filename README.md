@@ -237,10 +237,32 @@ lockfile change.
   project without one gets its fixes marked "not tested". Install: `npm ci`,
   `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile` / `--immutable`.
 - yarn is run through `corepack` when it is not installed.
-- Not yet: workspaces / monorepos (npm, yarn or pnpm workspaces).
 
 The npm vulnerability database used for offline matching is about 213 MB, downloaded once
 and refreshed only when it changes.
+
+## Workspaces and monorepos
+
+**Workspaces** (several packages sharing one lockfile at the root) work for npm, pnpm, yarn
+(classic and Berry) and uv. Run PatchLoop on the workspace root:
+
+- Members come from `workspaces` in package.json, `packages` in pnpm-workspace.yaml, or
+  `[tool.uv.workspace]` in pyproject.toml (globs, with `!` / `exclude` honoured).
+- A dependency counts as direct when any member lists it. A range that blocks a fix is
+  widened in each member that has it; the PR names the file (`packages/web/package.json`).
+- Tests: the root's `test` script when there is one; otherwise each member's own `test`
+  script, run in that member's folder. uv runs `uv sync --frozen --all-packages` and
+  `uv run --all-packages pytest -q`. Set `validation.test` to use your own command.
+- npm does not apply new `overrides` to packages under workspace members once they are
+  locked, so a vulnerable package capped by its parent in an npm workspace is reported as
+  blocked instead of forced. pnpm and yarn force it as usual.
+- Running it on a member folder says which workspace root to use instead.
+
+**Repos with separate projects** (say `backend/` with uv.lock and `web/` with
+package-lock.json) are fixed one folder at a time: `patchloop fix backend`, then
+`patchloop fix web`. Each folder gets its own branch (`patchloop/security-fixes-backend`)
+and its own PR, titled with the folder. Run at the repo root, PatchLoop lists the folders it
+found.
 
 ## Poetry projects
 
@@ -279,7 +301,7 @@ the CLI writes to `--json`. Nothing is printed.
 ## Limits in v1
 
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
-- No workspaces / monorepos (uv, npm, pnpm or yarn).
+- Poetry has no workspaces, so a Poetry monorepo is fixed one project folder at a time.
 - GitHub only, run by hand on your machine.
 
 ## Releasing

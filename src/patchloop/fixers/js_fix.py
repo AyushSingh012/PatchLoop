@@ -52,11 +52,22 @@ def lock_command(manager: str, berry: bool = False) -> list[str]:
 
 class JsFixer:
     def __init__(
-        self, project_dir: Path, manager: str, lockfile: Path, graph: LockGraph, env: dict[str, str]
+        self,
+        project_dir: Path,
+        manager: str,
+        lockfile: Path,
+        graph: LockGraph,
+        env: dict[str, str],
+        members: list[str] | None = None,
     ) -> None:
         self.project_dir = project_dir
         self.manager = manager
         self.manifest_path = project_dir / "package.json"
+        self.manifests = [
+            self.manifest_path,
+            *(project_dir / m / "package.json" for m in members or []),
+        ]
+        self.workspace = bool(members)
         self.lockfile = lockfile
         self.graph = graph
         self.env = {
@@ -67,12 +78,17 @@ class JsFixer:
             "CI": "true",
         }
         self.berry = manager == "yarn" and is_berry(lockfile)
-        self._orig_manifest = self.manifest_path.read_bytes()
+        self._orig = {p: p.read_bytes() for p in self.manifests}
         self._orig_lock = lockfile.read_bytes()
         self._orig_versions = read_lock(manager, lockfile).versions
-        self.pyproject_changes: dict[str, list[tuple[str, str]]] = {}
-        """package -> (old, new) package.json entries (named for the Python fixers' API)."""
+        self.manifest_changes: dict[str, list[tuple[str, str, str]]] = {}
+        """package -> (file, old, new) package.json entries."""
         self.resolver_errors: dict[str, str] = {}
+
+    @property
+    def overrides_work(self) -> bool:
+        """npm ignores new overrides for packages under workspace members once locked."""
+        return not (self.manager == "npm" and self.workspace)
 
     # --- commands --------------------------------------------------------------------
 
@@ -81,9 +97,11 @@ class JsFixer:
 
     def _update_cmd(self, parents: list[str]) -> list[str] | None:
         if self.manager == "npm":
-            return ["npm", "update", *parents, "--package-lock-only", "--ignore-scripts"]
+            every = ["--workspaces", "--include-workspace-root"] if self.workspace else []
+            return ["npm", "update", *parents, *every, "--package-lock-only", "--ignore-scripts"]
         if self.manager == "pnpm":
-            return ["pnpm", "update", *parents, "--lockfile-only", "--ignore-scripts"]
+            every = ["--recursive"] if self.workspace else []
+            return ["pnpm", "update", *parents, *every, "--lockfile-only", "--ignore-scripts"]
         return None  # yarn: straight to resolutions
 
     def _run(self, cmd: list[str]) -> None:
@@ -99,8 +117,48 @@ class JsFixer:
     # --- applying ----------------------------------------------------------------------
 
     def restore(self) -> None:
-        self.manifest_path.write_bytes(self._orig_manifest)
+        for path, data in self._orig.items():
+            path.write_bytes(data)
         self.lockfile.write_bytes(self._orig_lock)
+
+    def _originals(self) -> dict[Path, str]:
+        return {p: data.decode("utf-8") for p, data in self._orig.items()}
+
+    def _raise(self, texts: dict[Path, str], upgrades: list[Upgrade]) -> None:
+        """Widen every package.json range that excludes a raise-bound target."""
+        for u in upgrades:
+            if u.method != "raise-bound":
+                continue
+            edits: list[tuple[str, str, str]] = []
+            for path, text in texts.items():
+                texts[path], changes = manifest.raise_in_manifest(text, u.package, u.to_version)
+                label = path.relative_to(self.project_dir).as_posix()
+                edits += [(label, old, new) for old, new in changes]
+            self.manifest_changes[u.package] = edits
+
+    def _write(self, texts: dict[Path, str]) -> None:
+        for path, text in texts.items():
+            if text.encode("utf-8") != (path.read_bytes() if path.is_file() else b""):
+                path.write_text(text, "utf-8")
+
+    def _pinned(
+        self,
+        texts: dict[Path, str],
+        direct: dict[str, str],
+        overrides: dict[str, tuple[str, str]],
+    ) -> dict[Path, str]:
+        """Direct pins in every manifest that lists the package; forced versions at the root."""
+        out = {}
+        for path, text in texts.items():
+            root = path == self.manifest_path
+            if root and overrides and not self.overrides_work:
+                text = manifest.with_root_deps(text, {n: new for n, (_, new) in overrides.items()})
+                out[path] = manifest.with_pins(text, self.manager, direct, {}, self.berry)
+                continue
+            out[path] = manifest.with_pins(
+                text, self.manager, direct, overrides if root else {}, self.berry
+            )
+        return out
 
     def _pins(self, upgrades: list[Upgrade]) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
         direct, overrides = {}, {}
@@ -118,17 +176,16 @@ class JsFixer:
 
     def _apply_yarn(self, upgrades: list[Upgrade]) -> None:
         """yarn keys its lockfile by range: pin each target in yarn.lock itself."""
-        text = self._orig_manifest.decode("utf-8")
-        for u in upgrades:
-            if u.method == "raise-bound":
-                text, changes = manifest.raise_in_manifest(text, u.package, u.to_version)
-                self.pyproject_changes[u.package] = changes
+        texts = self._originals()
+        self._raise(texts, upgrades)
         forced = {
             u.package: (u.from_version, u.to_version) for u in upgrades if u.method == "override"
         }
-        new_text = manifest.with_pins(text, "yarn", {}, forced, self.berry)
-        if new_text != self._orig_manifest.decode("utf-8"):
-            self.manifest_path.write_text(new_text, "utf-8")
+        texts[self.manifest_path] = manifest.with_pins(
+            texts[self.manifest_path], "yarn", {}, forced, self.berry
+        )
+        if texts != self._originals():
+            self._write(texts)
             self._run(self._lock_cmd())
         run = yarn.run_in(self.project_dir, self.env)
         for u in upgrades:
@@ -162,16 +219,11 @@ class JsFixer:
                 self.restore()
                 raise LockError(str(exc)) from exc
             return
-        text = self._orig_manifest.decode("utf-8")
         try:
-            for u in upgrades:
-                if u.method == "raise-bound":
-                    text, changes = manifest.raise_in_manifest(text, u.package, u.to_version)
-                    self.pyproject_changes[u.package] = changes
+            texts = self._originals()
+            self._raise(texts, upgrades)
             direct, overrides = self._pins(upgrades)
-            self.manifest_path.write_text(
-                manifest.with_pins(text, self.manager, direct, overrides, self.berry), "utf-8"
-            )
+            self._write(self._pinned(texts, direct, overrides))
             self._run(self._lock_cmd())
             # Keep only the overrides that had to be forced; drop every other pin.
             kept = {
@@ -179,9 +231,7 @@ class JsFixer:
                 for u in upgrades
                 if u.method == "override"
             }
-            self.manifest_path.write_text(
-                manifest.with_pins(text, self.manager, {}, kept, self.berry), "utf-8"
-            )
+            self._write(self._pinned(texts, {}, kept))
             parents = sorted(
                 {p for u in upgrades if u.method == "parent-upgrade" for p in u.parents}
             )
@@ -208,7 +258,7 @@ class JsFixer:
             transitive = not self.graph.is_direct(u.package)
             if transitive and parents and self._update_cmd(parents):
                 tries.append(u.model_copy(update={"method": "parent-upgrade", "parents": parents}))
-            if transitive:
+            if transitive and self.overrides_work:
                 tries.append(u.model_copy(update={"method": "override", "parents": parents}))
             errors = []
             for attempt in tries:
@@ -222,6 +272,10 @@ class JsFixer:
             else:
                 self.resolver_errors[u.package] = " | ".join(errors)
                 blocked[u.package] = f"{self.manager} could not move {u.package} to {u.to_version}"
+                if transitive and not self.overrides_work:
+                    blocked[u.package] += (
+                        " (npm does not apply overrides inside an existing workspace lockfile)"
+                    )
         self.restore()
         return accepted, blocked
 

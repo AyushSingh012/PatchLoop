@@ -87,7 +87,8 @@ def regen_js(fixture_dir: Path, manager: str, seed: dict[str, str]) -> None:
         subprocess.run(cmd, cwd=fixture_dir, check=True, env=env, capture_output=True)
     finally:
         manifest.write_text(original, encoding="utf-8")
-        shutil.rmtree(fixture_dir / "node_modules", ignore_errors=True)
+        for modules in sorted(fixture_dir.rglob("node_modules"), reverse=True):
+            shutil.rmtree(modules, ignore_errors=True)  # workspace members get their own
         for leftover in (".yarn", ".pnp.cjs", ".pnp.loader.mjs"):
             path = fixture_dir / leftover
             if path.is_dir():

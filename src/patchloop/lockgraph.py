@@ -77,20 +77,26 @@ def _names(entries: list[dict[str, Any]]) -> set[str]:
 
 
 def load_uv_graph(lockfile: Path, root_name: str) -> LockGraph:
+    """In a workspace, every member's dependencies are direct (uv.lock lists the members)."""
     data = tomllib.loads(lockfile.read_text(encoding="utf-8"))
     root = normalize_package(root_name)
     graph = LockGraph(root=root)
+    manifest = data.get("manifest", {})
+    own = {root} | {normalize_package(m) for m in manifest.get("members", [])}
+    for group in (manifest.get("dependency-groups") or {}).values():  # a virtual root's groups
+        graph.direct_dev |= _names(group)
     for pkg in data.get("package", []):
         name = normalize_package(pkg["name"])
         deps = _names(pkg.get("dependencies", []))
         for extra in pkg.get("optional-dependencies", {}).values():
             deps |= _names(extra)
-        if name == root:
+        if name in own:
             graph.direct |= deps
             for group in pkg.get("dev-dependencies", {}).values():
                 graph.direct_dev |= _names(group)
         graph.edges.setdefault(name, set()).update(deps)
-    graph.direct_dev -= graph.direct
+    graph.direct -= own
+    graph.direct_dev -= graph.direct | own
     graph.edges[root] = graph.direct | graph.direct_dev
     return graph
 
@@ -133,7 +139,7 @@ def load_graph(project: Project) -> LockGraph:
     if project.manager in JS_MANAGERS:
         from patchloop.js.lockfiles import load_js_graph
 
-        return load_js_graph(project.root, project.manager, project.lockfile)
+        return load_js_graph(project.root, project.manager, project.lockfile, project.members)
     pyproject = tomllib.loads((project.root / "pyproject.toml").read_text(encoding="utf-8"))
     name = project_name(pyproject) or project.root.name
     if project.manager == "uv":

@@ -202,9 +202,9 @@ def render_fix(outcome: FixOutcome, console: Console) -> None:
     console.print(table)
     counts = Counter(r.status for r in report.results)
     console.print(" · ".join(f"{n} {s.value}" for s, n in counts.items()))
-    for pkg, changes in outcome.pyproject_changes.items():
-        for old, new in changes:
-            console.print(f"{outcome.manifest} ({pkg}): {old} → {new}")
+    for pkg, changes in outcome.manifest_changes.items():
+        for file, old, new in changes:
+            console.print(f"{file} ({pkg}): {old} → {new}")
     if outcome.changed:
         console.print(f"Changed files: {', '.join(outcome.changed)}")
     check = outcome.image_check

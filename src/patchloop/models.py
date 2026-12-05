@@ -107,6 +107,16 @@ class Project(_Model):
     lockfile: Path
     commit_sha: str | None = None
     base_branch: str = "main"
+    members: list[str] = Field(default_factory=list)
+    """Workspace members sharing the root lockfile, relative to ``root`` ('' never appears)."""
+
+    def manifests(self) -> list[Path]:
+        """The root manifest, then each member's."""
+        name = MANIFEST[self.manager]
+        return [self.root / name, *(self.root / m / name for m in self.members)]
+
+    def manifest_label(self, path: Path) -> str:
+        return path.relative_to(self.root).as_posix()
 
 
 class VersionRange(_Model):

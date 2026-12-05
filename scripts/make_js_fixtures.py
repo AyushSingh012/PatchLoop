@@ -188,8 +188,8 @@ CASES: dict[str, dict[str, Any]] = {
 PER_MANAGER = {
     "npm": list(CASES),
     "pnpm": ["direct-in-range", "direct-pinned", "transitive", "capped", "tests-break"],
-    "yarn": ["direct-in-range", "transitive", "capped", "tests-break"],
-    "berry": ["direct-in-range", "transitive", "capped"],
+    "yarn": ["direct-in-range", "direct-pinned", "transitive", "capped", "tests-break"],
+    "berry": ["direct-in-range", "direct-pinned", "transitive", "capped"],
 }
 
 
@@ -253,10 +253,86 @@ def write(flavor: str, case: str) -> Path:
     return d
 
 
+WORKSPACE_MEMBERS: dict[str, dict[str, Any]] = {
+    # Pins lodash exactly: the fix needs this member's package.json.
+    "packages/web": {"deps": {"lodash": "4.17.20"}, "loads": ["lodash"]},
+    # Gets minimist through mkdirp: a lockfile-only fix, shared through the root lockfile.
+    "packages/cli": {"deps": {"mkdirp": "0.5.5", "fx-web": "*"}, "loads": ["mkdirp"]},
+}
+
+
+def write_workspace(flavor: str) -> Path:
+    """One lockfile at the root, two members with their own tests, no root test script."""
+    meta = MANAGERS[flavor]
+    d = ROOT / str(meta["dir"]) / f"{flavor}-workspace"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    root: dict[str, Any] = {"name": f"fx-{flavor}-workspace", "version": "1.0.0", "private": True}
+    if flavor == "pnpm":
+        (d / "pnpm-workspace.yaml").write_text("packages:\n  - 'packages/*'\n", "utf-8")
+    else:
+        root["workspaces"] = ["packages/*"]
+    if meta["packageManager"]:
+        root["packageManager"] = meta["packageManager"]
+    (d / "package.json").write_text(json.dumps(root, indent=2) + "\n", "utf-8")
+    for rel, spec in WORKSPACE_MEMBERS.items():
+        m = d / rel
+        (m / "test").mkdir(parents=True)
+        deps = dict(spec["deps"])
+        if "fx-web" in deps:  # a link to the other member
+            deps["fx-web"] = "workspace:*" if flavor in ("pnpm", "berry") else "*"
+        pkg = {
+            "name": f"fx-{rel.rsplit('/', 1)[-1]}",
+            "version": "1.0.0",
+            "private": True,
+            "main": "index.js",
+            "scripts": {"test": "node --test"},
+            "dependencies": deps,
+        }
+        (m / "package.json").write_text(json.dumps(pkg, indent=2) + "\n", "utf-8")
+        (m / "index.js").write_text("module.exports = {};\n", "utf-8")
+        loads = "\n".join(f'  assert.ok(require("{x}"));' for x in spec["loads"])
+        (m / "test" / "smoke.test.mjs").write_text(SMOKE % loads, "utf-8")
+    if flavor == "berry":
+        (d / ".yarnrc.yml").write_text(
+            "nodeLinker: node-modules\nenableTelemetry: false\n", "utf-8"
+        )
+    fixture = {
+        "description": "A workspace: two members share the root lockfile; tests run per member.",
+        "manager": "yarn" if flavor == "berry" else flavor,
+        "seed": {"minimist": "1.2.5"},
+        "expected": {
+            "scan": [LODASH, {**MINIMIST, "direct": False}],
+            "fix": {
+                "exit_code": 0,
+                "results": [
+                    {
+                        "package": "lodash",
+                        "status": "FIXED_AND_VALIDATED",
+                        "method": "raise-bound",
+                        "min_to_version": "4.17.21",
+                    },
+                    {
+                        "package": "minimist",
+                        "status": "FIXED_AND_VALIDATED",
+                        "method": "lock-upgrade",
+                        "min_to_version": "1.2.6",
+                    },
+                ],
+                "changed_files": [LOCKFILE[flavor], "packages/web/package.json"],
+            },
+        },
+    }
+    (d / "fixture.yaml").write_text(yaml.safe_dump(fixture, sort_keys=False, width=120), "utf-8")
+    return d
+
+
 def main() -> None:
     for flavor, cases in PER_MANAGER.items():
         for case in cases:
             print("wrote", write(flavor, case).relative_to(ROOT))
+        print("wrote", write_workspace(flavor).relative_to(ROOT))
 
 
 if __name__ == "__main__":

@@ -23,9 +23,11 @@ _OSV = "https://osv.dev/vulnerability/"
 class BodyInput:
     report: RunReport
     base_ref: str
-    pyproject_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    manifest_changes: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
     image_check: ImageCheck | None = None
     manifest: str = "pyproject.toml"
+    project_rel: str = ""
+    """The project's folder in the repo ('' for the root)."""
 
 
 def _cell(text: str) -> str:
@@ -43,12 +45,12 @@ def _advisory(f: Finding) -> str:
     return f"[{f.advisory_id}]({_OSV}{f.advisory_id}){sev}{kev}{epss}"
 
 
-def _how(r: FixResult, changes: dict[str, list[tuple[str, str]]], manifest: str) -> str:
+def _how(r: FixResult, changes: dict[str, list[tuple[str, str, str]]]) -> str:
     u = r.upgrade
     if u is None:
         return ""
     if u.method == "raise-bound" and changes.get(u.package):
-        return "; ".join(f"{manifest}: `{old}` → `{new}`" for old, new in changes[u.package])
+        return "; ".join(f"{file}: `{old}` → `{new}`" for file, old, new in changes[u.package])
     if u.method == "parent-upgrade":
         return f"upgraded with {', '.join(u.parents)}"
     if u.method == "override":
@@ -76,15 +78,14 @@ def _by_package(results: list[FixResult], by_key: dict[str, Finding]) -> dict[st
 def _fixed_rows(
     results: list[FixResult],
     by_key: dict[str, Finding],
-    changes: dict[str, list[tuple[str, str]]],
-    manifest: str = "pyproject.toml",
+    changes: dict[str, list[tuple[str, str, str]]],
 ) -> list[list[str]]:
     rows = []
     for pkg, items in _by_package(results, by_key).items():
         u = items[0].upgrade
         change = f"{u.from_version} → {u.to_version}" if u else ""
         advisories = ", ".join(_advisory(by_key[r.finding_key]) for r in items)
-        rows.append([f"`{pkg}`", change, advisories, _how(items[0], changes, manifest)])
+        rows.append([f"`{pkg}`", change, advisories, _how(items[0], changes)])
     return rows
 
 
@@ -132,12 +133,14 @@ def _image_check(check: ImageCheck) -> list[str]:
     return lines
 
 
-def title(report: RunReport) -> str:
+def title(report: RunReport, project_rel: str = "") -> str:
     by_key = {f.key: f for f in report.findings_before}
     fixed = [r for r in report.results if r.status.counts_as_fixed]
     pkgs = sorted({by_key[r.finding_key].package.lower() for r in fixed})
     names = ", ".join(pkgs[:3]) + (f", +{len(pkgs) - 3} more" if len(pkgs) > 3 else "")
-    return f"PatchLoop: fix {_plural(len(fixed), 'vulnerability', 'vulnerabilities')} ({names})"
+    where = f" in {project_rel}" if project_rel else ""
+    count = _plural(len(fixed), "vulnerability", "vulnerabilities")
+    return f"PatchLoop: fix {count}{where} ({names})"
 
 
 def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = True) -> str:
@@ -181,7 +184,7 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
         ]
         out += _table(
             fixed_header,
-            _fixed_rows(validated, by_key, data.pyproject_changes, data.manifest),
+            _fixed_rows(validated, by_key, data.manifest_changes),
             max_rows,
         )
     if untested:
@@ -195,7 +198,7 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
         ]
         out += _table(
             fixed_header,
-            _fixed_rows(untested, by_key, data.pyproject_changes, data.manifest),
+            _fixed_rows(untested, by_key, data.manifest_changes),
             max_rows,
         )
 
@@ -246,4 +249,4 @@ def render(data: BodyInput) -> tuple[str, str]:
         text = body(data, max_rows=50, with_skipped=False)
     if len(text) > GITHUB_LIMIT:
         text = body(data, max_rows=10, with_skipped=False)
-    return title(data.report), text
+    return title(data.report, data.project_rel), text

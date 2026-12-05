@@ -1,0 +1,9 @@
+# A virtual workspace root: no project of its own, two members sharing uv.lock.
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider"

@@ -65,7 +65,7 @@ def raise_in_manifest(text: str, package: str, target: str) -> tuple[str, list[t
         new = raise_range(spec, target)
         data[section][key] = new
         changes.append((f'"{key}": "{spec}"', f'"{key}": "{new}"'))
-    return dump(data, text), changes
+    return (dump(data, text) if changes else text), changes
 
 
 def with_pins(
@@ -96,4 +96,14 @@ def with_pins(
                 table[name if yarn_berry else f"**/{name}"] = new
         else:  # pragma: no cover - only JS managers reach here
             raise SpecifierEditError(f"no override mechanism for {manager}")
+    return text if data == load(text) else dump(data, text)  # untouched files keep their bytes
+
+
+def with_root_deps(text: str, pins: dict[str, str]) -> str:
+    """Add exact ``dependencies`` entries, so the root resolves each package to that version
+    (npm workspaces: overrides are not applied to an existing lockfile)."""
+    data = load(text)
+    deps = data.setdefault("dependencies", {})
+    for name, version in pins.items():
+        deps[name] = version
     return dump(data, text)
