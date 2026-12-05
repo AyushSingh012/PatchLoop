@@ -298,11 +298,19 @@ Both accept the same settings as `patchloop.yml` (`config=` a dict or `Config`),
 `imports=`, `images=`, `scanners=`, `build=` and `build_args=`, and return the same models
 the CLI writes to `--json`. Nothing is printed.
 
-## Limits in v1
+## Limits
 
+- macOS and Linux. Windows is not supported.
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
+- Projects need a lockfile: uv.lock, poetry.lock, package-lock.json, pnpm-lock.yaml or
+  yarn.lock. A plain `requirements.txt` is not supported yet.
+- Advisories come from public databases (OSV), and fix versions are looked up on the
+  public pypi.org and registry.npmjs.org (falling back to the advisory's fixed versions
+  when that fails). Public packages served through a private mirror work; packages that
+  exist only in a private registry have no public advisories, so they are not checked.
 - Poetry has no workspaces, so a Poetry monorepo is fixed one project folder at a time.
-- GitHub only, run by hand on your machine.
+- GitHub only. There is no built-in schedule: run it from a scheduled CI job or cron
+  (re-runs update the one open PR instead of opening another).
 
 ## Releasing
 
@@ -332,3 +340,7 @@ uv run python scripts/fixture_repo.py tests-break /tmp/tb   # a fixture as its o
 `tests/fixtures/{uv,poetry}/<name>/` are small projects pinned to known-vulnerable versions.
 Each has a `fixture.yaml` with its seed versions and the expected `scan` and `fix` results,
 which the integration tests check.
+
+## License
+
+MIT; see [LICENSE](https://github.com/AyushSingh012/PatchLoop/blob/main/LICENSE).

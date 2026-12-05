@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.2.0 (unreleased)
+
+First release on PyPI: `pipx install patchloop`.
+
+- **Renamed** from VulnPilot to PatchLoop: the command, the Python package, `patchloop.yml`,
+  the `PATCHLOOP_*` variables, the PR branch and the cache folder.
+- **JavaScript projects**: npm, pnpm, yarn classic and yarn Berry (Next.js, React, Node).
+  When a parent package caps a fix, PatchLoop upgrades the parent, or forces the version
+  with overrides / resolutions and marks it in the PR.
+- **Workspaces**: npm, pnpm, yarn and uv workspaces are fixed in one run at the root, with
+  each member's tests. Repos holding separate projects get one branch and PR per folder.
+- **Container images**: `--image` scans an image with Trivy, Wiz or both; `--build` builds
+  the project's image, fixes, rebuilds and scans again. Build-arg values are masked in
+  every saved report.
+- **Python API**: `from patchloop import scan, fix`.
+- yarn Berry: fixing a dependency pinned to an exact version no longer fails.
+- Licensed under MIT.
+
+## 0.1.2 (2026-11-16)
+
+- Calendar versions (`2024.1` → `2025.1`) are not treated as major upgrades.
+- Worktrees left behind by an interrupted run are cleaned up.
+
+## 0.1.1 (2026-11-15)
+
+- Wiz EPSS scores are read as percentages.
+- `--config FILE` for settings kept outside the repo.
+
+## 0.1.0 (2026-11-15)
+
+First release, as VulnPilot: scan uv and Poetry projects with OSV-Scanner, upgrade each
+vulnerable package to the lowest fixing version, run the tests and drop upgrades that break
+them, rescan, and open one GitHub PR. HIGH and CRITICAL by default (`--min-severity` to
+widen), KEV and EPSS prioritization, Trivy / Wiz report imports, JSON and SARIF output.

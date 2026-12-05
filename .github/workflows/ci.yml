@@ -10,9 +10,47 @@ permissions:
 
 jobs:
   check:
+    name: Lint, types and tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
       - run: make check
+
+  package:
+    name: Fresh install of the built package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build
+      - name: Install osv-scanner
+        run: |
+          curl -sSfL -o osv-scanner \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          sudo install -m 755 osv-scanner /usr/local/bin/osv-scanner
+      - name: Install the wheel in a clean environment and use it outside the repo
+        run: |
+          uv venv /tmp/clean --python 3.12
+          uv pip install --python /tmp/clean/bin/python dist/*.whl
+          cp -r tests/fixtures/uv/transitive /tmp/proj
+          cd /tmp
+          /tmp/clean/bin/patchloop --version
+          set +e
+          /tmp/clean/bin/patchloop scan proj --min-severity low
+          code=$?
+          set -e
+          test "$code" = 1  # findings remain
+          /tmp/clean/bin/python -c "
+          from patchloop import scan
+          result = scan('proj', min_severity='low')
+          assert any(f.package == 'urllib3' for f in result.shown), result.shown
+          print('Python API ok')
+          "

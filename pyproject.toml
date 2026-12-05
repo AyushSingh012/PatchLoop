@@ -3,6 +3,9 @@ name = "patchloop"
 version = "0.1.2"
 description = "Fix vulnerable dependencies in Python and JavaScript projects: upgrade, test, rescan, one PR."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ayush Kumar Singh" }]
 requires-python = ">=3.12"
 keywords = ["security", "vulnerabilities", "cve", "dependencies", "uv", "poetry", "npm", "pnpm", "yarn"]
 classifiers = [
@@ -14,6 +17,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Security",
     "Topic :: Software Development :: Quality Assurance",
     "Typing :: Typed",
