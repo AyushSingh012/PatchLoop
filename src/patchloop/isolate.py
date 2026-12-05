@@ -53,5 +53,5 @@ def isolate_breakers(upgrades: list[Upgrade], test: TestFn) -> Isolation:
                 context, suspects = context + first, second
         breaker = suspects[0]
         breakers[breaker.package] = evidence
-        remaining = [u for u in remaining if u.package != breaker.package]
+        remaining = [u for u in remaining if u != breaker]  # other copies of it may pass
     return Isolation([], None, breakers, runs)

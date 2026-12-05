@@ -130,3 +130,24 @@ def test_reports_are_scrubbed_of_build_arg_values(tools: FakeTools, tmp_path: Pa
     text = scan.report.read_text("utf-8")
     assert scan.leaked == ("TOKEN",)
     assert "pip install" not in text and "ImageConfig" not in text
+
+
+def test_ordinary_build_args_do_not_break_the_report(tmp_path: Path) -> None:
+    """Masking works on text values only, so a value like "true" can't turn JSON booleans
+    into "***" and break the report. A non-ASCII secret is masked, not left escaped."""
+    from patchloop.images import _scrub
+
+    secret = "pässwörd-0123"  # noqa: S105 - test marker
+    report = tmp_path / "wiz.json"
+    report.write_text(
+        json.dumps({"ok": True, "path": "/usr/lib/python3.12", "cmd": f"echo {secret}"}), "utf-8"
+    )
+    leaked = _scrub(report, "wiz", {"DEV": "true", "S": secret})
+    data = json.loads(report.read_text("utf-8"))
+    assert data == {"ok": True, "path": "/usr/lib/python3.12", "cmd": "echo ***"}
+    assert leaked == ("S",)
+
+
+def test_tool_output_that_is_not_utf8_does_not_crash() -> None:
+    result = REAL_RUN(["printf", "\\377abc"])
+    assert result.ok and result.stdout.endswith("abc")

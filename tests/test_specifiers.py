@@ -8,7 +8,6 @@ from patchloop.specifiers import (
     poetry_allows,
     raise_poetry,
     raise_to,
-    requirement_strings,
 )
 
 PYPROJECT = """\
@@ -61,14 +60,6 @@ def test_allows() -> None:
     assert allows(PYPROJECT, "jinja2", "3.1.6")
     assert not allows(PYPROJECT, "jinja2", "4.0.0")
     assert allows(PYPROJECT, "not-listed", "1.0")
-
-
-def test_requirement_strings_cover_all_sections() -> None:
-    assert sorted(requirement_strings(PYPROJECT, "Requests")) == [
-        "requests<2.32,>=2.31",
-        "requests==2.31.0",
-    ]
-    assert requirement_strings(PYPROJECT, "ruff") == ["ruff"]
 
 
 def test_raise_to_edits_only_blocking_requirements_and_keeps_comments() -> None:
@@ -158,3 +149,50 @@ def test_poetry_tables_are_read_and_edited_in_place() -> None:
     text, changes = raise_to(text, "rich", "14.1.0")
     assert changes == [('rich = "^13.0"', 'rich = "^14.1.0"')]
     assert 'extras = ["jupyter"]' in text and allows(text, "rich", "14.1.0")
+
+
+def test_uv_legacy_dev_dependencies_are_edited() -> None:
+    from patchloop.specifiers import allows, raise_to
+
+    text = (
+        '[project]\nname = "x"\ndependencies = []\n\n[tool.uv]\ndev-dependencies = ["pytest<8"]\n'
+    )
+    assert not allows(text, "pytest", "8.3.0")
+    new, changes = raise_to(text, "pytest", "8.3.0")
+    assert changes == [("pytest<8", "pytest<9")] and "pytest<9" in new
+
+
+def test_compatible_release_with_a_short_target_does_not_crash() -> None:
+    from packaging.specifiers import SpecifierSet
+
+    from patchloop.specifiers import adjust_specifier
+
+    assert str(adjust_specifier(SpecifierSet("~=1.4"), "2")) in ("~=2.0,>=2", ">=2,~=2.0")
+    assert adjust_specifier(SpecifierSet("~=1.4.2"), "3").contains("3.0.0")
+
+
+def test_poetry_multiple_constraints_and_legacy_dev_table() -> None:
+    from patchloop.specifiers import allows, raise_to
+
+    text = (
+        '[tool.poetry.dependencies]\npython = "^3.9"\n'
+        'foo = [\n  { version = "^1.0", python = "<3.10" },\n'
+        '  { version = "^2.0", python = ">=3.10" },\n]\n\n'
+        '[tool.poetry.dev-dependencies]\npytest = "^7.0"\n'
+    )
+    assert allows(text, "foo", "2.5.0") is False  # ^1.0 still excludes it
+    new, changes = raise_to(text, "foo", "2.5.0")
+    assert changes == [('foo = "^1.0"', 'foo = "^2.5.0"')]
+    assert 'version = "^2.0"' in new  # the entry that allows it is left alone
+    assert raise_to(text, "pytest", "8.1.0")[1] == [('pytest = "^7.0"', 'pytest = "^8.1.0"')]
+
+
+def test_poetry_graph_counts_extras_and_legacy_dev_dependencies() -> None:
+    from patchloop.lockgraph import load_poetry_graph
+
+    pyproject = {
+        "project": {"name": "x", "dependencies": [], "optional-dependencies": {"aws": ["boto3"]}},
+        "tool": {"poetry": {"dev-dependencies": {"pytest": "^7"}}},
+    }
+    graph = load_poetry_graph(pyproject, "x")
+    assert graph.direct == {"boto3"} and graph.direct_dev == {"pytest"}

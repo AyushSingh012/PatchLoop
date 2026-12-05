@@ -174,7 +174,9 @@ def build_plan(
         if target is None:
             continue
         target, riding = ride_along(target, fixed, riders[(package, installed)], cands)
-        is_direct = graph.is_direct(package)
+        # A copy the manifest's range does not allow is a nested one (npm can install an
+        # older copy under a parent): fixing it must not touch the direct entry's range.
+        is_direct = graph.is_direct(package) and allows_fn(pyproject_text, package, installed)
         if is_direct and not allows_fn(pyproject_text, package, target):
             method = "raise-bound"
         else:

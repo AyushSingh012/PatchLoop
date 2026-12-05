@@ -26,13 +26,13 @@ def always_fix(f: Finding) -> bool:
     return f.in_kev or (f.epss or 0.0) >= EPSS_LIKELY
 
 
-def sort_key(f: Finding) -> tuple[bool, bool, int, float, str, float, str]:
+def sort_key(f: Finding) -> tuple[bool, bool, int, float, float, str, str]:
     return (
         not f.in_kev,
         (f.epss or 0.0) < EPSS_LIKELY,
         -gate_severity(f).rank,
         -(f.epss or 0.0),
-        f.package,
         -(f.cvss or 0.0),
+        f.package,
         f.advisory_id,
     )

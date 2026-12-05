@@ -27,8 +27,11 @@ class JsLock:
     edges: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     registry: set[str] = field(default_factory=set)
     """Packages installed from a registry (npm or a private one)."""
+    names: dict[str, str] = field(default_factory=dict)
+    """lower-cased name -> the name as written (the npm registry is case-sensitive)."""
 
     def add(self, name: str, version: str, deps: list[str], from_registry: bool) -> None:
+        self.names.setdefault(name.lower(), name)
         name = name.lower()
         self.versions[name].add(version)
         self.edges[name].update(d.lower() for d in deps)
@@ -39,9 +42,6 @@ class JsLock:
 def read_manifest(project_dir: Path) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((project_dir / "package.json").read_text("utf-8"))
     return data
-
-
-DEP_SECTIONS = ("dependencies", "optionalDependencies", "devDependencies")
 
 
 def manifest_deps(manifest: dict[str, Any]) -> tuple[set[str], set[str]]:
@@ -80,7 +80,8 @@ def npm_top_level(lockfile: Path) -> dict[str, str]:
     data = json.loads(lockfile.read_text("utf-8"))
     out = {}
     for path, entry in (data.get("packages") or {}).items():
-        if path.count("node_modules/") == 1 and "version" in entry:
+        top = path.startswith("node_modules/") and path.count("node_modules/") == 1
+        if top and "version" in entry:  # not packages/a/node_modules/x in a workspace
             out[_npm_name(path, entry).lower()] = str(entry["version"])
     return out
 

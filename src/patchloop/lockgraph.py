@@ -121,9 +121,13 @@ def load_poetry_graph(
         for pkg in data.get("package", []):
             deps = {normalize_package(n) for n in (pkg.get("dependencies") or {})}
             graph.edges.setdefault(normalize_package(pkg["name"]), set()).update(deps)
-    graph.direct |= _requirement_names(pyproject.get("project", {}).get("dependencies", []))
+    project = pyproject.get("project", {})
+    graph.direct |= _requirement_names(project.get("dependencies", []))
+    for extra in (project.get("optional-dependencies") or {}).values():
+        graph.direct |= _requirement_names(extra)
     poetry = pyproject.get("tool", {}).get("poetry", {})
     graph.direct |= {normalize_package(n) for n in poetry.get("dependencies", {}) if n != "python"}
+    graph.direct_dev |= {normalize_package(n) for n in poetry.get("dev-dependencies", {})}
     for group in poetry.get("group", {}).values():
         graph.direct_dev |= {normalize_package(n) for n in group.get("dependencies", {})}
     groups = (pyproject.get("dependency-groups") or {}).values()
@@ -154,6 +158,17 @@ def project_lock_versions(project: Project) -> dict[str, str]:
 
         return lock_versions_js(project.manager, project.lockfile)
     return lock_versions(project.lockfile)
+
+
+def lock_version_sets(lockfile: Path) -> dict[str, set[str]]:
+    """Normalized name -> every locked version (a package can be locked once per Python
+    version range: uv and Poetry "forks")."""
+    data = tomllib.loads(lockfile.read_text(encoding="utf-8"))
+    out: dict[str, set[str]] = {}
+    for p in data.get("package", []):
+        if "name" in p and "version" in p:
+            out.setdefault(normalize_package(p["name"]), set()).add(str(p["version"]))
+    return out
 
 
 def lock_versions(lockfile: Path) -> dict[str, str]:

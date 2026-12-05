@@ -58,6 +58,8 @@ def run(
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",  # a tool printing other bytes must not crash the run
             timeout=timeout,
             env=dict(env) if env is not None else None,
             check=False,

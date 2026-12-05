@@ -11,9 +11,10 @@ import json
 import os
 import platform
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from patchloop import proc
 from patchloop.proc import ProcResult, ToolNotFoundError, ToolTimeoutError
@@ -43,20 +44,50 @@ class ImageScan:
     """Names of build args whose values were found inside the image (e.g. its history)."""
 
 
+MIN_SECRET_LEN = 4
+"""Shorter build-arg values are not masked (masking "1" or "on" would garble the report)."""
+
+
+def _mask(node: Any, values: list[str]) -> Any:
+    """Mask ``values`` inside every string of a parsed report (keys and numbers untouched)."""
+    if isinstance(node, str):
+        for value in values:
+            node = node.replace(value, "***")
+        return node
+    if isinstance(node, list):
+        return [_mask(item, values) for item in node]
+    if isinstance(node, dict):
+        return {key: _mask(item, values) for key, item in node.items()}
+    return node
+
+
+def _strings(node: Any) -> Iterator[str]:
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, list):
+        for item in node:
+            yield from _strings(item)
+    elif isinstance(node, dict):
+        for item in node.values():
+            yield from _strings(item)
+
+
 def _scrub(out: Path, scanner: Scanner, secrets: dict[str, str]) -> tuple[str, ...]:
     """Drop the parts PatchLoop never uses that can hold secrets, and mask build-arg values.
 
-    Returns the names of build args whose values the scanner found in the image itself.
+    Returns the names of build args whose values the scanner found in the image itself
+    (Trivy: the image config and history; Wiz: anywhere in its report).
     """
-    text = out.read_text("utf-8")
-    leaked = tuple(name for name, value in secrets.items() if len(value) >= 4 and value in text)
-    data = json.loads(text)
+    data = json.loads(out.read_text("utf-8"))
+    kept = {k: v for k, v in secrets.items() if len(v) >= MIN_SECRET_LEN}
     if scanner == "trivy":
-        (data.get("Metadata") or {}).pop("ImageConfig", None)  # config, env and history
-    text = json.dumps(data)
-    for value in sorted((v for v in secrets.values() if len(v) >= 4), key=len, reverse=True):
-        text = text.replace(value, "***")
-    out.write_text(text, "utf-8")
+        inside: Any = (data.get("Metadata") or {}).pop("ImageConfig", None)
+    else:
+        inside = data
+    found = list(_strings(inside))
+    leaked = tuple(name for name, value in kept.items() if any(value in s for s in found))
+    values = sorted(kept.values(), key=len, reverse=True)
+    out.write_text(json.dumps(_mask(data, values), ensure_ascii=False), "utf-8")
     return leaked
 
 

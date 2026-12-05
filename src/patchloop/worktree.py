@@ -119,7 +119,8 @@ def worktree(
             raise WorktreeError(
                 f"{rel.as_posix() or '.'} has no pyproject.toml or package.json on {ref}"
             )
-        yield Worktree(repo, dest, project_dir, rel.as_posix().strip("."), ref, sha)
+        project_rel = "" if rel == Path() else rel.as_posix()  # keeps dot-folders intact
+        yield Worktree(repo, dest, project_dir, project_rel, ref, sha)
     finally:
         if not keep:
             removed = git(["worktree", "remove", "--force", str(dest)], repo)

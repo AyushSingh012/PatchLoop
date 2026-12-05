@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from patchloop import proc
+from patchloop.images import MIN_SECRET_LEN
 from patchloop.models import Finding, Severity
 from patchloop.proc import ToolNotFoundError, ToolTimeoutError
 
@@ -51,7 +52,7 @@ def resolve_build_args(names: list[str], cli: list[str]) -> dict[str, str]:
 
 
 def _redact(text: str, values: list[str]) -> str:
-    for v in sorted((v for v in values if len(v) >= 4), key=len, reverse=True):
+    for v in sorted((v for v in values if len(v) >= MIN_SECRET_LEN), key=len, reverse=True):
         text = text.replace(v, "***")
     return text
 

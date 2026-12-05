@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 
 from patchloop import proc
-from patchloop.fixers.base import LockError
+from patchloop.fixers.base import LockError, direct_parents, last_lines
 from patchloop.js import manifest, yarn
 from patchloop.js.lockfiles import is_berry, read_lock
 from patchloop.lockgraph import LockGraph
@@ -27,11 +27,6 @@ from patchloop.proc import ToolNotFoundError, ToolTimeoutError
 from patchloop.specifiers import SpecifierEditError
 
 LOCK_TIMEOUT_S = 900
-
-
-def _last_lines(text: str, n: int = 4) -> str:
-    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
-    return " ".join(lines[-n:]) if lines else "no output"
 
 
 def yarn_cmd() -> list[str]:
@@ -80,7 +75,10 @@ class JsFixer:
         self.berry = manager == "yarn" and is_berry(lockfile)
         self._orig = {p: p.read_bytes() for p in self.manifests}
         self._orig_lock = lockfile.read_bytes()
-        self._orig_versions = read_lock(manager, lockfile).versions
+        locked = read_lock(manager, lockfile)
+        self.names = locked.names
+        """lower-cased name -> name as written (override keys must match it)."""
+        self._copies = {name: len(vs) for name, vs in locked.versions.items()}
         self.manifest_changes: dict[str, list[tuple[str, str, str]]] = {}
         """package -> (file, old, new) package.json entries."""
         self.resolver_errors: dict[str, str] = {}
@@ -112,7 +110,7 @@ class JsFixer:
         except ToolTimeoutError as exc:
             raise LockError(f"{' '.join(cmd[:2])} timed out after {LOCK_TIMEOUT_S}s") from exc
         if not result.ok:
-            raise LockError(_last_lines(result.stderr or result.stdout))
+            raise LockError(last_lines(result.stderr or result.stdout))
 
     # --- applying ----------------------------------------------------------------------
 
@@ -145,28 +143,39 @@ class JsFixer:
         self,
         texts: dict[Path, str],
         direct: dict[str, str],
-        overrides: dict[str, tuple[str, str]],
+        overrides: list[tuple[str, str, str]],
     ) -> dict[Path, str]:
         """Direct pins in every manifest that lists the package; forced versions at the root."""
         out = {}
         for path, text in texts.items():
             root = path == self.manifest_path
             if root and overrides and not self.overrides_work:
-                text = manifest.with_root_deps(text, {n: new for n, (_, new) in overrides.items()})
-                out[path] = manifest.with_pins(text, self.manager, direct, {}, self.berry)
+                text = manifest.with_root_deps(text, {n: new for n, _, new in overrides})
+                out[path] = manifest.with_pins(text, self.manager, direct, [], self.berry)
                 continue
             out[path] = manifest.with_pins(
-                text, self.manager, direct, overrides if root else {}, self.berry
+                text, self.manager, direct, overrides if root else [], self.berry
             )
         return out
 
-    def _pins(self, upgrades: list[Upgrade]) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
-        direct, overrides = {}, {}
+    def _is_direct(self, u: Upgrade) -> bool:
+        """The copy package.json asks for (npm can also hold older copies under parents)."""
+        return self.graph.is_direct(u.package) and all(
+            manifest.manifest_allows(text, u.package, u.from_version)
+            for text in self._originals().values()
+        )
+
+    def _forced(self, u: Upgrade) -> tuple[str, str, str]:
+        return self.names.get(u.package, u.package), u.from_version, u.to_version
+
+    def _pins(self, upgrades: list[Upgrade]) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
+        direct: dict[str, str] = {}
+        overrides: list[tuple[str, str, str]] = []
         for u in upgrades:
-            if self.graph.is_direct(u.package):
+            if self._is_direct(u):
                 direct[u.package] = u.to_version
             else:
-                overrides[u.package] = (u.from_version, u.to_version)
+                overrides.append(self._forced(u))
         return direct, overrides
 
     def _landed(self, u: Upgrade) -> bool:
@@ -178,9 +187,7 @@ class JsFixer:
         """yarn keys its lockfile by range: pin each target in yarn.lock itself."""
         texts = self._originals()
         self._raise(texts, upgrades)
-        forced = {
-            u.package: (u.from_version, u.to_version) for u in upgrades if u.method == "override"
-        }
+        forced = [self._forced(u) for u in upgrades if u.method == "override"]
         texts[self.manifest_path] = manifest.with_pins(
             texts[self.manifest_path], "yarn", {}, forced, self.berry
         )
@@ -218,6 +225,9 @@ class JsFixer:
             except (LockError, SpecifierEditError) as exc:
                 self.restore()
                 raise LockError(str(exc)) from exc
+            except BaseException:
+                self.restore()  # never leave half-edited files behind
+                raise
             return
         try:
             texts = self._originals()
@@ -226,11 +236,7 @@ class JsFixer:
             self._write(self._pinned(texts, direct, overrides))
             self._run(self._lock_cmd())
             # Keep only the overrides that had to be forced; drop every other pin.
-            kept = {
-                u.package: (u.from_version, u.to_version)
-                for u in upgrades
-                if u.method == "override"
-            }
+            kept = [self._forced(u) for u in upgrades if u.method == "override"]
             self._write(self._pinned(texts, {}, kept))
             parents = sorted(
                 {p for u in upgrades if u.method == "parent-upgrade" for p in u.parents}
@@ -245,20 +251,22 @@ class JsFixer:
         except (LockError, SpecifierEditError) as exc:
             self.restore()
             raise LockError(str(exc)) from exc
-
-    def _direct_parents(self, package: str) -> list[str]:
-        return sorted({path[1] for path in self.graph.paths_to(package) if len(path) > 2})
+        except BaseException:
+            self.restore()  # never leave half-edited files behind
+            raise
 
     def resolve_each(self, upgrades: list[Upgrade]) -> tuple[list[Upgrade], dict[str, str]]:
         accepted: list[Upgrade] = []
         blocked: dict[str, str] = {}
         for u in upgrades:
             tries = [u]
-            parents = self._direct_parents(u.package)
-            transitive = not self.graph.is_direct(u.package)
+            parents = direct_parents(self.graph, u.package)
+            transitive = not self._is_direct(u)
             if transitive and parents and self._update_cmd(parents):
                 tries.append(u.model_copy(update={"method": "parent-upgrade", "parents": parents}))
-            if transitive and self.overrides_work:
+            # yarn resolutions force every copy of a package, so only when there is one.
+            one_copy = self.manager != "yarn" or self._copies.get(u.package, 0) <= 1
+            if transitive and self.overrides_work and one_copy:
                 tries.append(u.model_copy(update={"method": "override", "parents": parents}))
             errors = []
             for attempt in tries:
@@ -278,7 +286,3 @@ class JsFixer:
                     )
         self.restore()
         return accepted, blocked
-
-    def locked_version(self, package: str) -> str | None:
-        versions = read_lock(self.manager, self.lockfile).versions.get(package.lower())
-        return max(versions) if versions else None

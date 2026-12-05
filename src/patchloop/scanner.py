@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from patchloop.build import BuildSpec, build_image, remove_image
@@ -36,6 +37,24 @@ def osv_db_dir() -> Path:
 def new_run_id(now: datetime | None = None) -> str:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     return f"{stamp}-{uuid.uuid4().hex[:6]}"
+
+
+KEEP_RUNS = timedelta(days=7)
+
+
+def prune_runs(now: datetime | None = None) -> None:
+    """Delete run folders (logs, reports, raw scanner output) older than KEEP_RUNS."""
+    now = now or datetime.now(UTC)
+    runs = cache_dir() / "runs"
+    if not runs.is_dir():
+        return
+    for run in runs.iterdir():
+        try:
+            started = datetime.strptime(run.name[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        except ValueError:
+            continue  # not a run folder PatchLoop made
+        if now - started > KEEP_RUNS:
+            shutil.rmtree(run, ignore_errors=True)
 
 
 @dataclass
@@ -74,7 +93,7 @@ def apply_filters(
         if rule is not None:
             result.ignored.append((f, rule))
         elif not always_fix(f) and (
-            (only is not None and gate_severity(f) not in only)
+            (only is not None and gate_severity(f) not in only and f.severity not in only)
             or (only is None and gate_severity(f).rank < cfg.threshold.rank)
         ):
             result.below_threshold.append(f)
@@ -92,6 +111,7 @@ def run_scan(
     build_args: dict[str, str] | None = None,
 ) -> ScanResult:
     project = detect_project(path, base_branch=cfg.pr.base_branch)
+    prune_runs()
     run_id = new_run_id()
     raw = cache_dir() / "runs" / run_id
     all_imports = [*(imports or []), *image_reports(cfg, raw / "images")]
@@ -179,7 +199,15 @@ def scan_project(
         warnings=warnings,
     )
     result.tool_versions.update(imported_versions)
-    version = next((h.tool_version for f in findings for h in f.sources if h.tool_version), None)
+    version = next(
+        (
+            h.tool_version
+            for f in findings
+            for h in f.sources
+            if h.tool == "osv-scanner" and h.tool_version
+        ),
+        None,
+    )
     if version:
         result.tool_versions["osv-scanner"] = version
     apply_filters(result, cfg, only, today)

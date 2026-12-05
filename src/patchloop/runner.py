@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -51,11 +52,19 @@ from patchloop.models import (
     Severity,
     Upgrade,
     ValidationResult,
+    normalize_package,
 )
 from patchloop.plan import Plan, build_plan
 from patchloop.pr_body import BodyInput, render
 from patchloop.pypi import PyPIIndex, ReleaseIndex
-from patchloop.scanner import ScanResult, cache_dir, image_reports, new_run_id, scan_project
+from patchloop.scanner import (
+    ScanResult,
+    cache_dir,
+    image_reports,
+    new_run_id,
+    prune_runs,
+    scan_project,
+)
 from patchloop.specifiers import allows as pyproject_allows
 from patchloop.validate import INSTALL_FAILED, Validator, tool_env
 from patchloop.worktree import Worktree, allowed_files, changed_files, worktree
@@ -139,7 +148,8 @@ def _priority(scan: ScanResult) -> dict[str, int]:
     """Most severe package first, so bisection keeps the important upgrades in context."""
     best: dict[str, int] = {}
     for f in scan.shown:
-        best[f.package] = max(best.get(f.package, 0), f.severity.rank)
+        name = normalize_package(f.package, f.ecosystem)
+        best[name] = max(best.get(name, 0), f.severity.rank)
     return best
 
 
@@ -171,6 +181,7 @@ def run_fix(
     ``host`` is where the PR lives; by default gh on the repo behind ``origin``.
     """
     origin = detect_project(path, base_branch=cfg.pr.base_branch)
+    prune_runs()
     run_id = new_run_id()
     run_dir = cache_dir() / "runs" / run_id
     env = tool_env(run_dir)
@@ -196,6 +207,8 @@ def run_fix(
         finally:
             if builder is not None:
                 builder.cleanup()
+            for venv in ("venv", "poetry-venvs"):  # the bulk of a run folder; logs stay
+                shutil.rmtree(run_dir / venv, ignore_errors=True)
         if builder is not None and builder.leaked:
             outcome.warnings.append(leak_warning(builder.leaked))
         outcome.worktree_path = wt.path if keep_worktree else None
@@ -333,6 +346,7 @@ def _fix_in_worktree(
     graph = load_graph(project)
     manifest_texts = [m.read_text(encoding="utf-8") for m in project.manifests()]
     js = project.manager in JS_MANAGERS
+    js_lock = read_lock(project.manager, project.lockfile) if js else None
     allows_one = js_manifest.manifest_allows if js else pyproject_allows
 
     def allows_all(_text: str, package: str, version: str) -> bool:
@@ -344,10 +358,10 @@ def _fix_in_worktree(
         graph,
         manifest_texts[0],
         project.lockfile,
-        index or (NpmIndex() if js else PyPIIndex()),
+        index or (NpmIndex(names=js_lock.names) if js_lock else PyPIIndex()),
         cfg.allow_major_upgrades,
         extras=before.below_threshold,
-        registry=read_lock(project.manager, project.lockfile).registry if js else None,
+        registry=js_lock.registry if js_lock else None,
         manifest_allows=allows_all,
     )
     rank = _priority(before)
@@ -379,8 +393,9 @@ def _fix_in_worktree(
         project.root, cfg.validation, project.manager, env, run_dir / "logs", project.members
     )
     fixer.restore()
-    baseline = validator.run("baseline")
-    if not baseline.passed:
+    # Nothing to try: skip the install and test run (and don't fail on tests already broken).
+    baseline = validator.run("baseline") if resolvable else None
+    if baseline is not None and not baseline.passed:
         if baseline.failed_tests == [INSTALL_FAILED]:
             raise FixError(
                 f"installing the project failed on {wt.ref} before any change "

@@ -44,12 +44,20 @@ def _config(
     if min_severity is not None:
         update["severity_threshold"] = Severity(min_severity.upper()).value
     if images:
-        update["images"] = [*cfg.images, *images]
+        update["images"] = list(dict.fromkeys([*cfg.images, *images]))
     if scanners is not None:
         update["image_scanners"] = parse_scanners(scanners)
     if build and cfg.build is None:
         update["build"] = BuildConfig()
     return cfg.model_copy(update=update) if update else cfg
+
+
+def _build_args(cfg: Config, given: list[str] | None) -> dict[str, str]:
+    if cfg.build is None:
+        if given:
+            raise ValueError("build_args need build=True (or `build:` in patchloop.yml)")
+        return {}
+    return resolve_build_args(cfg.build.args, given or [])
 
 
 def scan(
@@ -66,7 +74,7 @@ def scan(
     """Find vulnerable dependencies. Changes nothing in the project."""
     root = Path(path).resolve()
     cfg = _config(root, config, min_severity, images, scanners, build)
-    args = resolve_build_args(cfg.build.args, build_args or []) if cfg.build else {}
+    args = _build_args(cfg, build_args)
     extra = [Path(p) for p in imports or []]
     return run_scan(root, cfg, imports=resolve_imports(root, cfg, extra), build_args=args)
 
@@ -87,7 +95,7 @@ def fix(
     """Upgrade, test, rescan; then open or update the PR (``push``) or commit locally."""
     root = Path(path).resolve()
     cfg = _config(root, config, min_severity, images, scanners, build)
-    args = resolve_build_args(cfg.build.args, build_args or []) if cfg.build else {}
+    args = _build_args(cfg, build_args)
     extra = [Path(p) for p in imports or []]
     return run_fix(
         root,

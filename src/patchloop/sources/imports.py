@@ -31,7 +31,7 @@ from patchloop.models import (
 )
 from patchloop.sources.base import SourceError
 from patchloop.sources.osv import preferred_id
-from patchloop.versions import is_affected
+from patchloop.versions import is_affected, parse, sort_versions
 
 Tool = Literal["trivy", "wiz"]
 Kind = Literal["repo", "image"]
@@ -72,9 +72,15 @@ def detect_format(data: Any) -> tuple[Tool, Kind]:
     raise ImportFileError("not a Trivy or Wiz JSON report")
 
 
+_LOWEST = {"INFORMATIONAL", "INFO", "NONE", "NEGLIGIBLE"}
+
+
 def _severity(text: object) -> Severity:
+    label = str(text).upper()
+    if label in _LOWEST:
+        return Severity.LOW  # not "unrated": those count as HIGH
     try:
-        return Severity(str(text).upper())
+        return Severity(label)
     except ValueError:
         return Severity.UNKNOWN
 
@@ -218,17 +224,24 @@ def _to_finding(
         fixed_version=v.fixed[0] if v.fixed else None,
     )
     locked = lock.get(name) if v.ecosystem == lock_ecosystem else None
+    installed = locked or v.version
+    # Scanners list fixes on every release line; only those above the installed one count.
+    current = parse(installed)
+    fixed = sort_versions(
+        [x for x in v.fixed if current is None or ((p := parse(x)) is not None and p > current)]
+    )
+    severity = v.severity if v.severity is not Severity.UNKNOWN else Severity.from_cvss(v.score)
     finding = Finding(
         key=finding_key(v.ecosystem, name, [v.advisory]),
         advisory_id=preferred_id([v.advisory]),
         aliases=[v.advisory],
         ecosystem=v.ecosystem,
         package=name,
-        installed_version=locked or v.version,
-        fixed_versions=v.fixed,
+        installed_version=installed,
+        fixed_versions=fixed,
         affected_ranges=_ranges_from_fixed(v.fixed),
         in_lockfile=locked is not None,
-        severity=v.severity,
+        severity=severity,
         cvss=v.score,
         epss=v.epss,
         in_kev=v.kev,
@@ -258,7 +271,7 @@ def load_import(path: Path, lock: dict[str, str], lock_ecosystem: str = "PyPI") 
         tool_version = _trivy_version(data)
         vulns = _trivy_vulns(data)
         name = str(data.get("ArtifactName", "")) or path.name
-        v = Version(tool_version) if tool_version else None
+        v = parse(tool_version) if tool_version else None  # e.g. "dev" from a source build
         if v is not None and _BAD_TRIVY[0] <= v <= _BAD_TRIVY[1]:
             warnings.append(
                 f"{path.name} was made by Trivy {tool_version}, a compromised release; "

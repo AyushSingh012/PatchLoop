@@ -2,22 +2,17 @@
 
 from __future__ import annotations
 
-import tomllib
+from collections import Counter
 from pathlib import Path
 
 from patchloop import proc
-from patchloop.fixers.base import LockError
+from patchloop.fixers.base import LockError, direct_parents, last_lines
 from patchloop.lockgraph import LockGraph
-from patchloop.models import Upgrade, normalize_package
+from patchloop.models import Upgrade
 from patchloop.proc import ToolTimeoutError
 from patchloop.specifiers import SpecifierEditError, raise_to
 
 LOCK_TIMEOUT_S = 300
-
-
-def _last_lines(text: str, n: int = 4) -> str:
-    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
-    return " ".join(lines[-n:]) if lines else "no output"
 
 
 class UvFixer:
@@ -51,8 +46,12 @@ class UvFixer:
 
     def _lock(self, upgrades: list[Upgrade]) -> None:
         cmd = ["uv", "lock"]
+        counts = Counter(u.package for u in upgrades)
         for u in upgrades:
-            cmd += ["--upgrade-package", f"{u.package}=={u.to_version}"]
+            # uv.lock can hold a package once per Python-version range ("forks"); `==` would
+            # force one version on every fork, so let uv pick the newest allowed for each.
+            pin = u.package if counts[u.package] > 1 else f"{u.package}=={u.to_version}"
+            cmd += ["--upgrade-package", pin]
             for parent in u.parents:
                 cmd += ["--upgrade-package", parent]
         try:
@@ -60,7 +59,7 @@ class UvFixer:
         except ToolTimeoutError as exc:
             raise LockError(f"uv lock timed out after {LOCK_TIMEOUT_S}s") from exc
         if not result.ok:
-            raise LockError(_last_lines(result.stderr or result.stdout))
+            raise LockError(last_lines(result.stderr or result.stdout))
 
     def apply(self, upgrades: list[Upgrade]) -> None:
         self.restore()
@@ -88,9 +87,6 @@ class UvFixer:
             self.restore()
             raise
 
-    def _direct_parents(self, package: str) -> list[str]:
-        return sorted({path[1] for path in self.graph.paths_to(package) if len(path) > 2})
-
     def resolve_each(self, upgrades: list[Upgrade]) -> tuple[list[Upgrade], dict[str, str]]:
         accepted: list[Upgrade] = []
         blocked: dict[str, str] = {}
@@ -101,7 +97,7 @@ class UvFixer:
                 continue
             except LockError as exc:
                 first_error = str(exc)
-            parents = self._direct_parents(u.package)
+            parents = direct_parents(self.graph, u.package)
             if not self.graph.is_direct(u.package) and parents:
                 lifted = u.model_copy(update={"method": "parent-upgrade", "parents": parents})
                 try:
@@ -120,11 +116,3 @@ class UvFixer:
                 blocked[u.package] = f"uv could not resolve {u.package} {u.to_version}"
         self.restore()
         return accepted, blocked
-
-    def locked_version(self, package: str) -> str | None:
-        data = tomllib.loads(self.lockfile.read_text(encoding="utf-8"))
-        name = normalize_package(package)
-        for pkg in data.get("package", []):
-            if normalize_package(pkg["name"]) == name:
-                return str(pkg.get("version")) if pkg.get("version") else None
-        return None

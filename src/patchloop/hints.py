@@ -37,7 +37,7 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     (
         ImageScanError,
         "not installed",
-        "install it (`brew install trivy`), then run `patchloop doctor`",
+        "install the tool named above (`patchloop doctor` shows how), then run it again",
     ),
     (
         ImageScanError,

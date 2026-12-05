@@ -148,3 +148,33 @@ def test_wiz_epss_is_converted_from_percent() -> None:
     imp = load_import(IMPORTS / "wiz-image.json", LOCK)
     [jinja] = [f for f in imp.findings if f.advisory_id == "CVE-2024-56326"]
     assert jinja.epss == pytest.approx(0.005)
+
+
+def test_imported_fixes_below_the_installed_version_are_dropped(tmp_path: Path) -> None:
+    from patchloop.sources.imports import _severity
+
+    data = json.loads((IMPORTS / "trivy-image.json").read_text("utf-8"))
+    imp = load_import(IMPORTS / "trivy-image.json", LOCK)
+    for f in imp.findings:
+        assert all(v != f.installed_version for v in f.fixed_versions)
+        assert f.fixed_versions == sorted(
+            f.fixed_versions,
+            key=lambda v: tuple(int(p) if p.isdigit() else 0 for p in v.split(".")),
+        )
+    assert data  # sample is readable
+    assert _severity("INFORMATIONAL").value == "LOW"
+    assert _severity("weird").value == "UNKNOWN"
+
+
+def test_urllib3_on_two_release_lines_points_to_its_own_line() -> None:
+    imp = load_import(IMPORTS / "trivy-image.json", LOCK)
+    hits = [f for f in imp.findings if f.package == "urllib3" and "CVE-2024-37891" in f.aliases]
+    assert hits and all(v.startswith("2.") for f in hits for v in f.fixed_versions)
+
+
+def test_non_pep440_trivy_version_is_tolerated(tmp_path: Path) -> None:
+    data = json.loads((IMPORTS / "trivy-fs.json").read_text("utf-8"))
+    data["Trivy"] = {"Version": "dev"}
+    path = tmp_path / "trivy-dev.json"
+    path.write_text(json.dumps(data), "utf-8")
+    assert load_import(path, LOCK).findings  # no crash on "dev"

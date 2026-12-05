@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -27,17 +28,26 @@ def _clean(pattern: str) -> str:
     return pattern.strip().removeprefix("./").rstrip("/")
 
 
+def _braces(pattern: str) -> list[str]:
+    """``packages/{a,b}`` -> ``packages/a``, ``packages/b`` (Python's glob has no braces)."""
+    m = re.search(r"\{([^{}]*)\}", pattern)
+    if not m:
+        return [pattern]
+    head, tail = pattern[: m.start()], pattern[m.end() :]
+    return [p for alt in m.group(1).split(",") for p in _braces(head + alt + tail)]
+
+
 def expand(
     root: Path, patterns: list[str], manifest: str, exclude: list[str] | None = None
 ) -> list[str]:
     """Member folders (relative, posix) matching ``patterns`` that hold ``manifest``."""
-    include = [_clean(p) for p in patterns if not p.strip().startswith("!")]
-    skip = [_clean(p.strip()[1:]) for p in patterns if p.strip().startswith("!")]
-    skip += [_clean(p) for p in exclude or []]
+    include = [_clean(x) for p in patterns if not p.strip().startswith("!") for x in _braces(p)]
+    skip = [_clean(x) for p in patterns if p.strip().startswith("!") for x in _braces(p[1:])]
+    skip += [_clean(x) for p in exclude or [] for x in _braces(p)]
     found: set[str] = set()
     for pattern in include:
-        if not pattern or pattern.startswith(("/", "..")):
-            continue
+        if pattern in ("", ".") or pattern.startswith(("/", "..")):
+            continue  # "." is the root itself, which is always included
         for d in root.glob(pattern):
             rel = d.relative_to(root)
             if not d.is_dir() or not (d / manifest).is_file() or not rel.parts:

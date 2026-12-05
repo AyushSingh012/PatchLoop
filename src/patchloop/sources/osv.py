@@ -28,6 +28,9 @@ TOOL = "osv-scanner"
 EXIT_NO_VULNS = 0
 EXIT_VULNS_FOUND = 1
 SCAN_TIMEOUT_S = 300
+OFFLINE_TIMEOUT_S = 1200
+"""With the offline database, a scan may first download or refresh it (npm's is ~213 MB),
+which takes minutes on a slow connection."""
 MAX_REFERENCES = 10
 
 _GHSA_SEVERITY = {
@@ -211,7 +214,11 @@ class OsvSource:
         env = None
         if self.offline_db is not None:
             env = {**os.environ, "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(self.offline_db)}
-        return proc.run(cmd, cwd=cwd, timeout=SCAN_TIMEOUT_S, env=env)
+        return proc.run(cmd, cwd=cwd, timeout=self.timeout, env=env)
+
+    @property
+    def timeout(self) -> int:
+        return OFFLINE_TIMEOUT_S if self.offline_db is not None else SCAN_TIMEOUT_S
 
     def tool_version(self) -> str | None:
         try:
@@ -229,7 +236,13 @@ class OsvSource:
         except ToolNotFoundError as exc:
             raise SourceError(f"{TOOL} is not installed; run `patchloop doctor`") from exc
         except ToolTimeoutError as exc:
-            raise SourceError(f"{TOOL} timed out after {SCAN_TIMEOUT_S}s") from exc
+            detail = (
+                "; it first downloads the vulnerability database (npm's is ~213 MB), so try "
+                "again on a faster connection, or set osv_offline: false"
+                if self.offline_db is not None
+                else ""
+            )
+            raise SourceError(f"{TOOL} timed out after {self.timeout // 60} min{detail}") from exc
         if result.returncode not in (EXIT_NO_VULNS, EXIT_VULNS_FOUND):
             detail = (result.stderr.strip().splitlines() or ["no error output"])[-1]
             raise SourceError(f"{TOOL} failed (exit {result.returncode}): {detail}")

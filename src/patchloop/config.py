@@ -55,6 +55,8 @@ class ValidateConfig(_Strict):
 
     @property
     def tests_enabled(self) -> bool:
+        """False when ``test: none``. (A JS project without a test script also runs no tests;
+        the Validator decides that.)"""
         return (self.test or "").strip().lower() != NO_TESTS
 
 
@@ -94,9 +96,9 @@ class Config(_Strict):
     """Container images to scan on every run (pulled or built locally, or reachable)."""
     image_scanners: list[ImageScanner] = Field(default_factory=_default_scanners)
     image_platform: str | None = None
+    """e.g. linux/amd64, for multi-platform images; default: this machine's platform."""
     build: BuildConfig | None = None
     """Set to build and scan the image (`fix` also rebuilds and rescans after the fix)."""
-    """e.g. linux/amd64, for multi-platform images; default: this machine's platform."""
     severity_threshold: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] = "HIGH"
     """Fix findings at or above this. Unrated findings count as HIGH; KEV-listed or likely
     exploited (EPSS) findings are always included."""

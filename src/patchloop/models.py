@@ -74,7 +74,6 @@ class FixStatus(StrEnum):
 
 
 Manager = Literal["uv", "poetry", "npm", "pnpm", "yarn"]
-PYTHON_MANAGERS: frozenset[str] = frozenset({"uv", "poetry"})
 JS_MANAGERS: frozenset[str] = frozenset({"npm", "pnpm", "yarn"})
 
 

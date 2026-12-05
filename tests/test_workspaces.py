@@ -122,5 +122,79 @@ def test_untouched_package_json_keeps_its_formatting() -> None:
     from patchloop.js.manifest import raise_in_manifest, with_pins
 
     odd = '{"name":"x",  "dependencies": {"lodash":"^4.17.0"}}'
-    assert with_pins(odd, "npm", {"minimist": "1.2.6"}, {}) == odd
+    assert with_pins(odd, "npm", {"minimist": "1.2.6"}, []) == odd
     assert raise_in_manifest(odd, "lodash", "4.17.21") == (odd, [])
+
+
+def test_workspace_globs_handle_root_and_braces(tmp_path: Path) -> None:
+    from patchloop.workspaces import expand
+
+    for m in ("apps/web", "apps/docs", "libs/ui"):
+        _json(tmp_path / m / "package.json", {"name": m})
+    assert expand(tmp_path, [".", "apps/{web,docs}", "!apps/docs"], "package.json") == ["apps/web"]
+    assert expand(tmp_path, ["{apps,libs}/*"], "package.json") == [
+        "apps/docs", "apps/web", "libs/ui",
+    ]  # fmt: skip
+
+
+def test_raise_keeps_formatting_and_line_endings() -> None:
+    from patchloop.js.manifest import raise_in_manifest
+
+    text = '{\r\n  "files": ["dist", "lib"],\r\n  "dependencies": {"lodash": "4.17.20"}\r\n}\r\n'
+    new, changes = raise_in_manifest(text, "lodash", "4.17.21")
+    assert new == text.replace("4.17.20", "4.17.21")
+    assert changes == [('"lodash": "4.17.20"', '"lodash": "4.17.21"')]
+
+
+def test_nested_older_copy_of_a_direct_dependency_is_not_raised() -> None:
+    from patchloop.js.manifest import manifest_allows
+
+    text = '{"dependencies": {"debug": "^4.3.1"}}'
+    # The planner only raises a range for the copy package.json asks for.
+    assert not manifest_allows(text, "debug", "2.6.8")
+    assert manifest_allows(text, "debug", "4.3.1")
+
+
+def test_npm_names_keep_their_case_and_top_level_ignores_members(tmp_path: Path) -> None:
+    from patchloop.js.lockfiles import npm_top_level, read_npm
+
+    lock = tmp_path / "package-lock.json"
+    _json(lock, {"packages": {
+        "": {"name": "root"},
+        "node_modules/JSONStream": {"version": "1.3.5",
+                                    "resolved": "https://registry.npmjs.org/x.tgz"},
+        "packages/a/node_modules/minimist": {"version": "1.2.5"},
+        "node_modules/minimist": {"version": "1.2.8"},
+    }})  # fmt: skip
+    assert read_npm(lock).names["jsonstream"] == "JSONStream"
+    assert npm_top_level(lock)["minimist"] == "1.2.8"
+
+
+def test_deprecated_versions_kept_only_when_their_major_is_all_deprecated() -> None:
+    from patchloop.js.registry import usable_versions
+
+    doc = {"versions": {
+        "1.0.0": {"deprecated": "old"}, "1.0.1": {"deprecated": "old"},
+        "2.0.0": {"deprecated": "broken"}, "2.0.1": {}, "3.0.0-beta.1": {},
+    }}  # fmt: skip
+    assert usable_versions(doc) == ["1.0.0", "1.0.1", "2.0.1"]
+
+
+def test_yarn_never_pins_a_newer_copy_down() -> None:
+    from patchloop.js.yarn import _below
+
+    assert _below("4.17.20", "4.17.21") and not _below("4.17.21", "4.17.21")
+    assert not _below("5.0.0", "4.17.21") and _below(None, "1.0.0")
+
+
+def test_yarn_classic_counts_entries_already_at_the_target(tmp_path: Path) -> None:
+    from patchloop.js.yarn import classic_pin
+
+    lock = tmp_path / "yarn.lock"
+    text = (
+        '# yarn lockfile v1\n\n\nlodash@4.18.1:\n  version "4.18.1"\n'
+        '  resolved "https://registry.yarnpkg.com/lodash/-/lodash-4.18.1.tgz#abc"\n'
+    )
+    lock.write_text(text, encoding="utf-8")
+    assert classic_pin(lock, "lodash", "4.18.1") == 1
+    assert lock.read_text("utf-8") == text  # untouched

@@ -22,11 +22,12 @@ from urllib.parse import quote
 
 import httpx
 import yaml
+from packaging.version import InvalidVersion, Version
 
 from patchloop import __version__, proc
 from patchloop.js.ranges import allows
-
-REGISTRY = "https://registry.npmjs.org"
+from patchloop.js.registry import REGISTRY
+from patchloop.proc import ToolNotFoundError, ToolTimeoutError
 
 
 class YarnPinError(Exception):
@@ -57,6 +58,14 @@ def _name_of(descriptor: str) -> str:
     return descriptor[:at] if at > 0 else descriptor
 
 
+def _below(current: str | None, target: str) -> bool:
+    """``current`` is older than ``target`` (unknown versions count as older)."""
+    try:
+        return current is None or Version(current) < Version(target)
+    except InvalidVersion:
+        return True
+
+
 # --- Berry -----------------------------------------------------------------------------
 
 
@@ -72,8 +81,8 @@ def berry_descriptors(
             continue
         if only_from is not None and str(entry.get("version")) != only_from:
             continue
-        if skip_version is not None and str(entry.get("version")) == skip_version:
-            continue  # yarn fails on `set resolution` to the version it already has
+        if skip_version is not None and not _below(str(entry.get("version")), skip_version):
+            continue  # already there (yarn fails on that) or newer: never pin it down
         for descriptor in str(key).split(","):
             descriptor = descriptor.strip()
             if _name_of(descriptor).lower() == package.lower() and "@npm:" in descriptor:
@@ -131,9 +140,15 @@ def classic_pin(lockfile: Path, package: str, version: str, only_from: str | Non
         block = lines[i:j]
         current = next((b.split('"')[1] for b in block if b.strip().startswith("version ")), None)
         matches = [d for d in descriptors if _name_of(d).lower() == package.lower()]
+        if matches and current == version:
+            pinned += 1  # already at the target: nothing to rewrite
+            out.extend(block)
+            i = j
+            continue
         wanted = (
             matches
             and (only_from is None or current == only_from)
+            and _below(current, version)  # never pin a newer copy down
             and all(allows(_range_of(d), version) for d in matches)
         )
         if not wanted:
@@ -141,7 +156,7 @@ def classic_pin(lockfile: Path, package: str, version: str, only_from: str | Non
             i = j
             continue
         if doc is None:
-            doc = version_doc(package, version)
+            doc = version_doc(_name_of(matches[0]), version)  # the registry is case-sensitive
         dist = doc.get("dist") or {}
         out.append(line)
         out.append(f'  version "{version}"')
@@ -163,7 +178,10 @@ def classic_pin(lockfile: Path, package: str, version: str, only_from: str | Non
 
 def run_in(project_dir: Path, env: dict[str, str]) -> Callable[[list[str]], None]:
     def run(cmd: list[str]) -> None:
-        result = proc.run(cmd, cwd=project_dir, timeout=600, env=env)
+        try:
+            result = proc.run(cmd, cwd=project_dir, timeout=600, env=env)
+        except (ToolNotFoundError, ToolTimeoutError) as exc:
+            raise YarnPinError(f"{' '.join(cmd[:4])} failed: {exc}") from exc
         if not result.ok:
             detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]
             raise YarnPinError(f"{' '.join(cmd[:4])} failed: {detail[0]}")

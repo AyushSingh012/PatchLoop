@@ -142,3 +142,30 @@ def test_calendar_versions_are_not_majors() -> None:
         "2025.11.12", [certifi], ["2026.1.1", "2026.10.18"], allow_major=False
     )
     assert target == "2026.10.18" and reasons == {}
+
+
+def test_nested_older_copy_of_a_direct_npm_package_is_not_a_range_raise(tmp_path: Path) -> None:
+    """package.json has debug ^4.3.1; a parent also installs debug 2.6.8, which is the one
+    flagged. Raising the direct range to ^2.6.9 would be a downgrade."""
+    from patchloop.js.manifest import manifest_allows
+    from patchloop.lockgraph import LockGraph
+
+    nested = Finding(
+        key=finding_key("npm", "debug", ["CVE-2017-16137"]),
+        advisory_id="CVE-2017-16137",
+        aliases=["CVE-2017-16137"],
+        ecosystem="npm",
+        package="debug",
+        installed_version="2.6.8",
+        fixed_versions=["2.6.9"],
+        affected_ranges=[VersionRange(introduced="0", fixed="2.6.9")],
+    )
+    graph = LockGraph(root="app", ecosystem="npm", direct={"debug", "send"})
+    manifest = '{"dependencies": {"debug": "^4.3.1", "send": "^0.15.0"}}'
+    plan = build_plan(
+        [nested], graph, manifest, tmp_path / "package-lock.json",
+        StaticIndex({"debug": ["2.6.8", "2.6.9", "4.3.1"]}), allow_major=False,
+        registry={"debug"}, manifest_allows=manifest_allows,
+    )  # fmt: skip
+    [u] = plan.upgrades
+    assert (u.from_version, u.to_version, u.method) == ("2.6.8", "2.6.9", "lock-upgrade")

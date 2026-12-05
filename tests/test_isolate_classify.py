@@ -169,3 +169,34 @@ def test_failed_test_names_from_js_runners() -> None:
     assert failed_test_names(spec) == ["needs minimist 1.2.5 exactly"]
     jest = "  ● math \u203a adds numbers\n"
     assert failed_test_names(jest) == ["math \u203a adds numbers"]
+
+
+def test_two_copies_of_one_package_are_classified_apart() -> None:
+    """npm can install lodash 3.x and 4.x at once: a kept fix for one copy stays fixed
+    when the other copy's upgrade is blocked or breaks tests."""
+    old = f("lodash", "CVE-OLD", version="3.10.0")
+    new = f("lodash", "CVE-NEW", version="4.17.0")
+    up3 = Upgrade(package="lodash", from_version="3.10.0", to_version="3.10.2",
+                  method="lock-upgrade", finding_keys=[old.key])  # fmt: skip
+    up4 = Upgrade(package="lodash", from_version="4.17.0", to_version="4.17.21",
+                  method="lock-upgrade", finding_keys=[new.key])  # fmt: skip
+    plan = Plan(upgrades=[up3, up4])
+    results = classify(
+        [old, new], [], [], plan, kept=[up4], breakers={}, blocked={"lodash": "capped"},
+        before_all=[old, new], after_shown=[old], tests_ran=True,
+    )  # fmt: skip
+    status = {r.finding_key: r.status for r in results}
+    assert status[new.key] is FixStatus.FIXED_AND_VALIDATED
+    assert status[old.key] is FixStatus.STILL_PRESENT
+
+
+def test_a_breaker_drops_only_its_own_copy() -> None:
+    a = up("lodash")
+    b = a.model_copy(update={"from_version": "3", "to_version": "4"})
+
+    def test(items: list[Upgrade]) -> ValidationResult:
+        bad = b in items
+        return ValidationResult(ran=True, passed=not bad, failed_tests=["t::x"] if bad else [])
+
+    iso = isolate_breakers([a, b], test)
+    assert iso.kept == [a] and set(iso.breakers) == {"lodash"}

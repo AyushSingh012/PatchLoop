@@ -15,7 +15,7 @@ from typing import Any
 
 import tomlkit
 from packaging.requirements import InvalidRequirement, Requirement
-from packaging.specifiers import SpecifierSet
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import Version
 from tomlkit.items import Array
 
@@ -37,6 +37,10 @@ def _arrays(doc: Any) -> Iterator[Array]:
     for arr in (doc.get("dependency-groups") or {}).values():
         if isinstance(arr, Array):
             yield arr
+    uv = (doc.get("tool") or {}).get("uv") or {}
+    for key in ("dev-dependencies", "constraint-dependencies", "override-dependencies"):
+        if isinstance(uv.get(key), Array):
+            yield uv[key]
 
 
 def _matching(doc: Any, package: str) -> Iterator[tuple[Array, int, Requirement]]:
@@ -54,12 +58,11 @@ def _matching(doc: Any, package: str) -> Iterator[tuple[Array, int, Requirement]
 
 
 def requirement_strings(pyproject_text: str, package: str) -> list[str]:
+    """Every requirement on ``package`` in pyproject.toml, as written (for messages)."""
     doc = tomlkit.parse(pyproject_text)
     out = [str(req) for _, _, req in _matching(doc, package)]
     for table, key in _poetry_entries(doc, package):
-        constraint = _poetry_constraint(table[key])
-        if constraint is not None:
-            out.append(f'{key} = "{constraint}"')
+        out += [f'{key} = "{c}"' for _, _, c in _poetry_versions(table, key)]
     return out
 
 
@@ -71,14 +74,11 @@ def allows(pyproject_text: str, package: str, version: str) -> bool:
         req.specifier.contains(v, prereleases=True) for _, _, req in _matching(doc, package)
     ):
         return False
-    for table, key in _poetry_entries(doc, package):
-        try:
-            constraint = _poetry_constraint(table[key])
-        except SpecifierEditError:
-            return False
-        if constraint is not None and not poetry_allows(constraint, version):
-            return False
-    return True
+    return all(
+        poetry_allows(constraint, version)
+        for table, key in _poetry_entries(doc, package)
+        for _, _, constraint in _poetry_versions(table, key)
+    )
 
 
 def _components(text: str) -> int:
@@ -106,10 +106,11 @@ def adjust_specifier(spec: SpecifierSet, target: str) -> SpecifierSet:
                 out.append(f"=={target}")
         elif op == "~=":
             n = _components(ver)
+            release = [*t.release, *[0] * max(0, n - len(t.release))]  # "2" -> 2.0 for ~=1.4
             if n >= 3:
-                out.append(f"~={target}")
+                out.append("~=" + ".".join(str(p) for p in release))
             else:
-                out.append("~=" + ".".join(str(p) for p in t.release[:n]))
+                out.append("~=" + ".".join(str(p) for p in release[:n]))
                 out.append(f">={target}")
         elif op in ("<", "<="):
             out.append("<" + bump_at(target, _components(ver)))
@@ -119,7 +120,10 @@ def adjust_specifier(spec: SpecifierSet, target: str) -> SpecifierSet:
             out.append(f">={target}")
         else:  # pragma: no cover - packaging knows no other operators
             raise SpecifierEditError(f"unsupported specifier {s}")
-    new = SpecifierSet(",".join(dict.fromkeys(out)))
+    try:
+        new = SpecifierSet(",".join(dict.fromkeys(out)))
+    except InvalidSpecifier as exc:
+        raise SpecifierEditError(f"could not rewrite '{spec}' to allow {target}") from exc
     if not new.contains(t, prereleases=True):
         raise SpecifierEditError(f"could not rewrite '{spec}' to allow {target}")
     return new
@@ -147,16 +151,12 @@ def raise_to(pyproject_text: str, package: str, target: str) -> tuple[str, list[
         changes.append((str(arr[i]), new))
         arr[i] = new
     for table, key in list(_poetry_entries(doc, package)):
-        value = table[key]
-        constraint = _poetry_constraint(value)
-        if constraint is None or poetry_allows(constraint, target):
-            continue
-        new_constraint = raise_poetry(constraint, target)
-        if isinstance(value, str):
-            table[key] = new_constraint
-        else:
-            value["version"] = new_constraint
-        changes.append((f'{key} = "{constraint}"', f'{key} = "{new_constraint}"'))
+        for holder, field, constraint in _poetry_versions(table, key):
+            if poetry_allows(constraint, target):
+                continue
+            new_constraint = raise_poetry(constraint, target)
+            holder[field] = new_constraint
+            changes.append((f'{key} = "{constraint}"', f'{key} = "{new_constraint}"'))
     return tomlkit.dumps(doc), changes
 
 
@@ -224,8 +224,9 @@ def raise_poetry(constraint: str, target: str) -> str:
 
 def _poetry_tables(doc: Any) -> Iterator[Any]:
     poetry = (doc.get("tool") or {}).get("poetry") or {}
-    if "dependencies" in poetry:
-        yield poetry["dependencies"]
+    for key in ("dependencies", "dev-dependencies"):  # dev-dependencies: Poetry < 1.2 style
+        if key in poetry:
+            yield poetry[key]
     for group in (poetry.get("group") or {}).values():
         if "dependencies" in group:
             yield group["dependencies"]
@@ -240,11 +241,19 @@ def _poetry_entries(doc: Any, package: str) -> Iterator[tuple[Any, str]]:
                 yield table, key
 
 
-def _poetry_constraint(value: Any) -> str | None:
-    """The version constraint of an entry; None for path / git / url entries."""
+def _poetry_versions(table: Any, key: str) -> list[tuple[Any, str | int, str]]:
+    """(holder, field, constraint) for each version constraint of a Poetry entry.
+
+    A string entry is held by the table itself; ``{version = ...}`` by the inline table;
+    a multiple-constraint entry (a list, one per Python version or platform) by each item.
+    Path, git and url entries have no version and give nothing.
+    """
+    value = table[key]
     if isinstance(value, str):
-        return value
-    if hasattr(value, "get") and not isinstance(value, list):
-        version = value.get("version")
-        return str(version) if version is not None else None
-    raise SpecifierEditError("multiple-constraint Poetry entries are not supported")
+        return [(table, key, value)]
+    items = value if isinstance(value, list) else [value]
+    return [
+        (item, "version", str(item["version"]))
+        for item in items
+        if hasattr(item, "get") and item.get("version") is not None
+    ]

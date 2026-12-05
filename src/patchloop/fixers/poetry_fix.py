@@ -17,19 +17,14 @@ from pathlib import Path
 import tomlkit
 
 from patchloop import proc
-from patchloop.fixers.base import LockError
-from patchloop.lockgraph import LockGraph, lock_versions
+from patchloop.fixers.base import LockError, direct_parents, last_lines
+from patchloop.lockgraph import LockGraph, lock_version_sets
 from patchloop.models import Upgrade, normalize_package
 from patchloop.proc import ToolNotFoundError, ToolTimeoutError
 from patchloop.specifiers import SpecifierEditError, raise_to
 
 LOCK_TIMEOUT_S = 600
 PIN_GROUP = "patchloop-pin"
-
-
-def _last_lines(text: str, n: int = 4) -> str:
-    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
-    return " ".join(lines[-n:]) if lines else "no output"
 
 
 def poetry_major(env: dict[str, str] | None = None) -> int:
@@ -65,7 +60,7 @@ class PoetryFixer:
         self.env = {**env, "POETRY_NO_INTERACTION": "1"}
         self._orig_pyproject = self.pyproject.read_bytes()
         self._orig_lock = self.lockfile.read_bytes()
-        self._orig_versions = lock_versions(self.lockfile)
+        self._orig_versions = lock_version_sets(self.lockfile)
         # Poetry 1.x re-resolves everything on `poetry lock` unless told not to.
         self._lock_cmd = ["poetry", "lock"]
         if poetry_major(self.env) < 2:
@@ -86,7 +81,7 @@ class PoetryFixer:
         except ToolTimeoutError as exc:
             raise LockError(f"poetry lock timed out after {LOCK_TIMEOUT_S}s") from exc
         if not result.ok:
-            raise LockError(_last_lines(result.stderr or result.stdout))
+            raise LockError(last_lines(result.stderr or result.stdout))
 
     def apply(self, upgrades: list[Upgrade]) -> None:
         self.restore()
@@ -106,22 +101,22 @@ class PoetryFixer:
             self._lock()
             self.pyproject.write_text(text, encoding="utf-8")
             self._lock()
-            locked = lock_versions(self.lockfile)
+            locked = lock_version_sets(self.lockfile)
             for u in upgrades:
-                got = locked.get(normalize_package(u.package))
-                if got != u.to_version:
-                    raise LockError(f"{u.package} did not stay at {u.to_version} (got {got})")
+                got = locked.get(normalize_package(u.package), set())
+                if u.to_version not in got or u.from_version in got:
+                    found = ", ".join(sorted(got)) or "nothing"
+                    raise LockError(f"{u.package} did not stay at {u.to_version} (got {found})")
         except LockError:
             self.restore()
             raise
 
-    def _direct_parents(self, package: str) -> list[str]:
-        return sorted({path[1] for path in self.graph.paths_to(package) if len(path) > 2})
-
     def _moved_parents(self, package: str) -> list[str]:
-        now = lock_versions(self.lockfile)
+        now = lock_version_sets(self.lockfile)
         return [
-            p for p in self._direct_parents(package) if now.get(p) != self._orig_versions.get(p)
+            p
+            for p in direct_parents(self.graph, package)
+            if now.get(p) != self._orig_versions.get(p)
         ]
 
     def resolve_each(self, upgrades: list[Upgrade]) -> tuple[list[Upgrade], dict[str, str]]:
@@ -132,7 +127,7 @@ class PoetryFixer:
                 self.apply([*accepted, u])
             except LockError as exc:
                 self.resolver_errors[u.package] = str(exc)
-                parents = self._direct_parents(u.package)
+                parents = direct_parents(self.graph, u.package)
                 if parents and not self.graph.is_direct(u.package):
                     blocked[u.package] = (
                         f"{', '.join(parents)} does not allow {u.package} {u.to_version}, "
@@ -147,6 +142,3 @@ class PoetryFixer:
             accepted.append(u)
         self.restore()
         return accepted, blocked
-
-    def locked_version(self, package: str) -> str | None:
-        return lock_versions(self.lockfile).get(normalize_package(package))

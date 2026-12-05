@@ -192,8 +192,9 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
             "",
             "## Not tested locally — check CI",
             "",
-            "Tests are turned off for this repo (`validate.test: none`), so these upgrades "
-            "were not run against the test suite. A rescan confirms each one is gone.",
+            "No tests ran for this repo (tests are turned off, or the project has no test "
+            "script), so these upgrades were not run against a test suite. A rescan "
+            "confirms each one is gone.",
             "",
         ]
         out += _table(

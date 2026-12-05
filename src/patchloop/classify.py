@@ -94,12 +94,17 @@ def classify(
             status, note = FixStatus.NO_SAFE_FIX, plan.no_fix[f.key]
         elif upgrade is None:
             status, note = FixStatus.NO_SAFE_FIX, "no upgrade was planned"
-        elif pkg in breakers:
+        elif at not in applied_at and pkg in breakers:
             status, note = FixStatus.FIXED_BUT_TESTS_FAILED, _tests_note(breakers[pkg])
-        elif pkg in blocked:
+        elif at not in applied_at and pkg in blocked:
             status, note = FixStatus.STILL_PRESENT, blocked[pkg]
         elif pkg in applied:
-            if any(same_issue(f, a) for a in after_shown):
+            # Other copies of the package (npm: several versions) may still be vulnerable;
+            # only a copy at a version this upgrade did not replace counts against it.
+            others = {u.from_version for u in plan.upgrades if u.package == pkg} - {
+                upgrade.from_version
+            }
+            if any(same_issue(f, a) and a.installed_version not in others for a in after_shown):
                 status, note = (
                     FixStatus.STILL_PRESENT,
                     f"still reported after upgrading to {upgrade.to_version}",

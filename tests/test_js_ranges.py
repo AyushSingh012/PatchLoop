@@ -51,3 +51,27 @@ def test_raise_range_keeps_the_style(spec: str, target: str, expected: str) -> N
 def test_raise_refuses_alternatives() -> None:
     with pytest.raises(SpecifierEditError):
         raise_range("^1.0.0 || ^3.0.0", "2.0.0")
+
+
+@pytest.mark.parametrize(
+    ("spec", "inside", "outside"),
+    [
+        (">= 1.2.3", ["1.3.0"], ["1.2.0"]),
+        ("^ 1.2.3", ["1.9.0"], ["2.0.0"]),
+        ("^v1.2.3", ["1.9.0"], ["2.0.0"]),
+        ("<=1.2", ["1.2.5"], ["1.3.0"]),
+        (">1.2", ["1.3.0"], ["1.2.5"]),
+    ],
+)
+def test_npm_spacing_and_partial_comparators(
+    spec: str, inside: list[str], outside: list[str]
+) -> None:
+    assert all(allows(spec, v) for v in inside)
+    assert not any(allows(spec, v) for v in outside)
+
+
+def test_unreadable_and_protocol_specs_do_not_crash() -> None:
+    assert not is_range("patch:lodash@npm%3A4.17.21#./p.patch")
+    assert not is_range("catalog:")
+    assert allows("^1.2.3-next.0", "1.3.0")  # unreadable here: left to npm, no crash
+    assert raise_range(">= 1.2.3 < 1.3", "1.3.1") == ">=1.3.1 <1.4"

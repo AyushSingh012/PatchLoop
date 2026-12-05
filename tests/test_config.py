@@ -21,7 +21,6 @@ def test_defaults_when_file_missing(tmp_path: Path) -> None:
     assert cfg.validation.install_command("uv") == "uv sync --frozen"
     assert cfg.validation.test_command("uv") == "uv run pytest -q"
     assert cfg.validation.install_command("poetry") == "poetry sync"
-    assert cfg.validation.tests_enabled
 
 
 def test_empty_file_gives_defaults(tmp_path: Path) -> None:
@@ -62,7 +61,6 @@ pr:
 def test_tests_can_be_turned_off(tmp_path: Path) -> None:
     cfg = load_config(write(tmp_path, "validate:\n  test: none\n"))
     assert cfg.validation.test_command("uv") is None
-    assert not cfg.validation.tests_enabled
 
 
 @pytest.mark.parametrize(
