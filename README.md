@@ -10,19 +10,22 @@ PatchLoop was called VulnPilot up to v0.1.2.
 
 ## Install
 
-You need Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+You need Python 3.12+.
 
 ```sh
-uv tool install "git+https://github.com/AyushSingh012/PatchLoop"
+pipx install patchloop        # or: uv tool install patchloop
 patchloop --version
 ```
+
+To get the latest unreleased code instead:
+`uv tool install "git+https://github.com/AyushSingh012/PatchLoop"`.
 
 PatchLoop drives these tools; install any that are missing:
 
 | Tool | Needed for | Install |
 |---|---|---|
 | `osv-scanner` v2 | finding vulnerabilities | `brew install osv-scanner` or the [releases page](https://github.com/google/osv-scanner/releases) |
-| `uv` | uv projects | already installed above |
+| `uv` | uv projects | `brew install uv`, or [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/) |
 | `poetry` | Poetry projects only | [python-poetry.org](https://python-poetry.org/docs/#installation) |
 | `node` + `npm` / `pnpm` | JavaScript projects only (yarn comes through Node's `corepack`) | [nodejs.org](https://nodejs.org) |
 | `git` | `fix` | `brew install git` |
