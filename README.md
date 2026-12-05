@@ -288,13 +288,11 @@ the CLI writes to `--json`. Nothing is printed.
 Trusted Publishing (no token stored). It is off until the repository variable
 `PUBLISH_TO_PYPI` is set to `true`. One-time setup:
 
-1. Pick the PyPI name (`patchloop` is taken by an unrelated project) and set `name` in
-   `pyproject.toml`.
-2. On pypi.org, add a pending trusted publisher: this repository, workflow `release.yml`,
-   environment `pypi`.
-3. In the repository settings, create the environment `pypi` and set the variable
-   `PUBLISH_TO_PYPI=true`.
-4. Bump `version` in `pyproject.toml`, tag `v<version>`, push the tag.
+1. On pypi.org, add a pending trusted publisher for the project `patchloop`: this
+   repository, workflow `release.yml`, environment `pypi`.
+2. In the repository settings, create the environment `pypi` and set the repository
+   variable `PUBLISH_TO_PYPI=true`.
+3. Bump `version` in `pyproject.toml`, tag `v<version>`, push the tag.
 
 ## Development
 
