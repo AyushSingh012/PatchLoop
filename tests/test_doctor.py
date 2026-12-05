@@ -109,3 +109,17 @@ def test_image_tools_are_optional() -> None:
     found = by_name(results)
     assert not found["trivy"].ok and not found["trivy"].required
     assert doctor.all_required_ok(results)
+
+
+def test_install_hint_fits_the_platform() -> None:
+    trivy = next(s for s in doctor.TOOLS if s.name == "trivy")
+    assert trivy.hint("darwin") == "brew install trivy"
+    assert "trivy.dev" in trivy.hint("linux")
+    pnpm = next(s for s in doctor.TOOLS if s.name == "pnpm")
+    assert pnpm.hint("linux") == pnpm.hint("darwin") == "corepack enable pnpm"
+    assert all(s.hint("darwin") and s.hint("linux") for s in doctor.TOOLS)
+
+
+def test_missing_tool_shows_how_to_install_it() -> None:
+    results = by_name(doctor.run_checks(fake_runner(GOOD, missing=frozenset({"trivy"}))))
+    assert "Install: " in results["trivy"].detail

@@ -27,8 +27,15 @@ PatchLoop drives these tools; install any that are missing:
 | `node` + `npm` / `pnpm` | JavaScript projects only (yarn comes through Node's `corepack`) | [nodejs.org](https://nodejs.org) |
 | `git` | `fix` | `brew install git` |
 | `gh` (logged in) | opening the PR | `brew install gh`, then `gh auth login` |
+| `trivy` | image scans with `--scanner trivy` (the default) | `brew install trivy`; Linux: [apt / rpm repositories](https://trivy.dev/latest/getting-started/installation/) |
+| `wizcli` (logged in) | image scans with `--scanner wiz` | needs a Wiz account: get `wizcli` and credentials from your Wiz admin, then `wizcli auth` |
+| `docker` | `--build`, and multi-platform images | [Docker](https://docs.docker.com/get-docker/) |
 
-Then check everything at once:
+The commands above are for macOS; on Linux use your distribution's packages or the linked
+pages. Windows is not supported: run PatchLoop inside
+[WSL](https://learn.microsoft.com/windows/wsl/install).
+
+Then check everything at once (it shows the install command for anything missing):
 
 ```sh
 patchloop doctor

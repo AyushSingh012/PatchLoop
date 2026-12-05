@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import signal
+import sys
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -127,8 +128,13 @@ def _exit_on_sigterm(signum: int, frame: object) -> NoReturn:
 
 @app.command("doctor")
 def doctor_cmd(path: PathArg = Path(), config: ConfigOpt = None) -> None:
-    """Check that osv-scanner, uv, poetry, git and gh are installed and gh is logged in."""
+    """Check the tools PatchLoop uses, and show how to install any that are missing."""
     cfg = _load_config_or_exit(path, config)
+    if sys.platform == "win32":
+        err_console.print(
+            "[yellow]Windows is not supported; run PatchLoop inside WSL "
+            "(https://learn.microsoft.com/windows/wsl/install).[/yellow]"
+        )
     results = doctor.run_checks(gh_user=cfg.pr.gh_user)
     table = Table(title="patchloop doctor", show_lines=False)
     table.add_column("Tool")

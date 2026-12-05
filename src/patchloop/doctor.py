@@ -7,6 +7,7 @@ printed or stored, so no account details or token fragments leak into logs.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -24,6 +25,12 @@ class ToolSpec:
     purpose: str
     required_major: int | None = None
     install_hint: str = ""
+    """How to install it on macOS (and on Linux unless ``linux_hint`` is set)."""
+    linux_hint: str = ""
+
+    def hint(self, platform: str | None = None) -> str:
+        on_linux = (platform or sys.platform).startswith("linux")
+        return self.linux_hint if on_linux and self.linux_hint else self.install_hint
 
 
 TOOLS: tuple[ToolSpec, ...] = (
@@ -33,42 +40,46 @@ TOOLS: tuple[ToolSpec, ...] = (
         required=True,
         purpose="finds vulnerable packages in the lockfile",
         required_major=2,
-        install_hint="install the pinned v2 release: https://github.com/google/osv-scanner/releases",
+        install_hint="brew install osv-scanner",
+        linux_hint="download the v2 release: https://github.com/google/osv-scanner/releases",
     ),
     ToolSpec(
         "uv",
         ("uv", "--version"),
         required=True,
         purpose="locks, upgrades and installs uv projects",
-        install_hint="https://docs.astral.sh/uv/getting-started/installation/",
+        install_hint="brew install uv",
+        linux_hint="https://docs.astral.sh/uv/getting-started/installation/",
     ),
     ToolSpec(
         "poetry",
         ("poetry", "--version"),
         required=False,
         purpose="needed only for Poetry projects",
-        install_hint="https://python-poetry.org/docs/#installation",
+        install_hint="pipx install poetry",
     ),
     ToolSpec(
         "node",
         ("node", "--version"),
         required=False,
         purpose="JavaScript projects (yarn comes through corepack)",
-        install_hint="https://nodejs.org",
+        install_hint="brew install node",
+        linux_hint="https://nodejs.org/en/download",
     ),
     ToolSpec(
         "npm",
         ("npm", "--version"),
         required=False,
         purpose="npm projects",
-        install_hint="https://nodejs.org",
+        install_hint="comes with Node: brew install node",
+        linux_hint="comes with Node: https://nodejs.org/en/download",
     ),
     ToolSpec(
         "pnpm",
         ("pnpm", "--version"),
         required=False,
         purpose="pnpm projects",
-        install_hint="https://pnpm.io/installation",
+        install_hint="corepack enable pnpm",
     ),
     ToolSpec(
         "trivy",
@@ -76,33 +87,38 @@ TOOLS: tuple[ToolSpec, ...] = (
         required=False,
         purpose="scans container images (--scanner trivy)",
         install_hint="brew install trivy",
+        linux_hint="apt / rpm repositories: https://trivy.dev/latest/getting-started/installation/",
     ),
     ToolSpec(
         "wizcli",
         ("wizcli", "version"),
         required=False,
         purpose="scans container images (--scanner wiz); needs `wizcli auth`",
-        install_hint="https://docs.wiz.io/wiz-docs/docs/wiz-cli-overview",
+        install_hint="ask your Wiz admin for wizcli and credentials, then run: wizcli auth",
     ),
     ToolSpec(
         "docker",
         ("docker", "--version"),
         required=False,
         purpose="saves multi-platform images for scanning; builds images (--build)",
-        install_hint="https://docs.docker.com/get-docker/",
+        install_hint="brew install --cask docker (or Docker Desktop: https://docs.docker.com/get-docker/)",
+        linux_hint="https://docs.docker.com/engine/install/",
     ),
     ToolSpec(
         "git",
         ("git", "--version"),
         required=True,
         purpose="worktree, branch and commit",
+        install_hint="xcode-select --install (or brew install git)",
+        linux_hint="your distribution's package, e.g. sudo apt install git",
     ),
     ToolSpec(
         "gh",
         ("gh", "--version"),
         required=True,
         purpose="opens and updates the PR",
-        install_hint="https://cli.github.com/",
+        install_hint="brew install gh, then: gh auth login",
+        linux_hint="https://github.com/cli/cli#installation, then: gh auth login",
     ),
 )
 
@@ -127,7 +143,7 @@ def parse_version(text: str) -> str | None:
 
 def check_tool(spec: ToolSpec, run: Runner = _default_runner) -> CheckResult:
     def missing(detail: str) -> CheckResult:
-        hint = f" ({spec.install_hint})" if spec.install_hint else ""
+        hint = f". Install: {spec.hint()}" if spec.hint() else ""
         return CheckResult(spec.name, False, spec.required, None, f"{detail}{hint}")
 
     try:
