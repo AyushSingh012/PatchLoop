@@ -1,0 +1,106 @@
+name: PatchLoop
+description: >-
+  Fix vulnerable dependencies: upgrade each to the lowest safe version, run your tests,
+  rescan, and open one pull request. Python (uv, Poetry) and JavaScript (npm, pnpm, yarn).
+author: Ayush Kumar Singh
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  command:
+    description: "`fix` opens or updates the PR; `scan` only reports."
+    default: fix
+  path:
+    description: Project folder, relative to the repo root.
+    default: "."
+  min-severity:
+    description: LOW, MEDIUM, HIGH or CRITICAL (default from patchloop.yml, else HIGH).
+    default: ""
+  args:
+    description: Extra arguments for patchloop, e.g. "--sarif patchloop.sarif".
+    default: ""
+  version:
+    description: PatchLoop version from PyPI (default the newest).
+    default: ""
+  osv-scanner-version:
+    description: osv-scanner release to install.
+    default: "2.7.1"
+  token:
+    description: >-
+      Token that pushes the branch and opens the PR. PRs opened with the default
+      GITHUB_TOKEN do not start other workflows (your CI); pass a PAT or GitHub App token
+      for that.
+    default: ${{ github.token }}
+  fail-on-findings:
+    description: Fail the job when vulnerabilities remain after the run.
+    default: "false"
+
+outputs:
+  exit-code:
+    description: "0: nothing left to fix, 1: findings remain, 2: error."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v5
+
+    - name: Install PatchLoop and osv-scanner
+      shell: bash
+      env:
+        PATCHLOOP_VERSION: ${{ inputs.version }}
+        OSV_VERSION: ${{ inputs.osv-scanner-version }}
+        PROJECT: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+        spec="patchloop"
+        if [ -n "$PATCHLOOP_VERSION" ]; then spec="patchloop==$PATCHLOOP_VERSION"; fi
+        bin="$(uv tool dir --bin)"
+        mkdir -p "$bin"
+        echo "$bin" >> "$GITHUB_PATH"
+        uv tool install --python 3.12 "$spec"
+        case "$RUNNER_ARCH" in
+          ARM64) arch=arm64 ;;
+          *) arch=amd64 ;;
+        esac
+        curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
+          "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_${arch}"
+        install -m 755 "$RUNNER_TEMP/osv-scanner" "$bin/osv-scanner"
+        if [ -f "$PROJECT/poetry.lock" ]; then uv tool install poetry; fi
+        if [ -f "$PROJECT/pnpm-lock.yaml" ] || [ -f "$PROJECT/yarn.lock" ]; then
+          corepack enable
+        fi
+        if [ -z "$(git config --global user.email || true)" ]; then
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        fi
+
+    - name: Run PatchLoop
+      id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        COMMAND: ${{ inputs.command }}
+        PROJECT: ${{ inputs.path }}
+        MIN_SEVERITY: ${{ inputs.min-severity }}
+        EXTRA_ARGS: ${{ inputs.args }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+      run: |
+        set -uo pipefail
+        case "$COMMAND" in
+          fix|scan) ;;
+          *) echo "::error::command must be fix or scan, not '$COMMAND'"; exit 2 ;;
+        esac
+        cmd=(patchloop "$COMMAND" "$PROJECT")
+        if [ -n "$MIN_SEVERITY" ]; then cmd+=(--min-severity "$MIN_SEVERITY"); fi
+        read -r -a extra <<< "$EXTRA_ARGS"
+        cmd+=("${extra[@]}")
+        "${cmd[@]}"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" = 1 ] && [ "$FAIL_ON_FINDINGS" != "true" ]; then
+          echo "::notice::Vulnerabilities remain that PatchLoop could not fix; see the log or PR."
+          exit 0
+        fi
+        exit "$code"
