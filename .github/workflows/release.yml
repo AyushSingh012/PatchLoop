@@ -7,7 +7,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*.*.*"]  # full versions only; the action's moving "v0" tag must not trigger it
 
 permissions:
   contents: read
