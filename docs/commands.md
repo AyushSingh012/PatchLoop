@@ -1,6 +1,8 @@
 # Which command do I run?
 
-Find what you want to do, and run the command next to it from your project folder.
+Find what you want to do, and run the command next to it from your project folder. To
+work on a project in another folder, put its path after the command; see
+[Choosing the project folder](#choosing-the-project-folder).
 
 | I want to… | Run | Changes anything? |
 |---|---|---|
@@ -19,6 +21,57 @@ Find what you want to do, and run the command next to it from your project folde
 !!! tip "The safe order to try it"
     `doctor` → `scan` → `fix --dry-run` → `fix --no-push` → `fix`.
     Each step does a little more than the one before, and only the last one touches GitHub.
+
+## Choosing the project folder
+
+Every command takes an optional **folder** after it: the project to work on. Leave it out
+and PatchLoop uses the folder you are in.
+
+```text
+patchloop fix  server
+          ───  ──────
+        command  folder (optional; default "." = the folder you are in)
+```
+
+The folder is just a path, named after **your** repo's folders. For example, in a repo
+laid out like this:
+
+```text
+my-repo/
+├── package.json + package-lock.json     ← a project
+├── client/   package.json + package-lock.json
+└── server/   package.json + package-lock.json
+```
+
+| Run (from `my-repo/`) | Works on |
+|---|---|
+| `patchloop fix` or `patchloop fix .` | the project in `my-repo/` itself |
+| `patchloop fix server` | the project in `server/` |
+| `patchloop fix client` | the project in `client/` |
+| `patchloop scan apps/web` | a deeper folder, `apps/web/` |
+| `patchloop scan ../other-repo` | a project somewhere else on your disk |
+
+Each folder gets its own branch (`patchloop/security-fixes-server`) and its own pull
+request. A project is a folder with `pyproject.toml` + `uv.lock` / `poetry.lock`, or
+`package.json` + a lockfile. Run PatchLoop on a folder that holds several projects and it
+lists them. Workspaces (one lockfile shared by several packages) are different: run
+PatchLoop once on the workspace root; see [Workspaces and monorepos](guides/workspaces.md).
+
+## Looking at the result of `--no-push`
+
+`patchloop fix --no-push` commits the fixes to a local branch and pushes nothing. These are
+ordinary **git** commands (not PatchLoop ones) to look at it:
+
+```sh
+git log -p patchloop/security-fixes              # the commit and every change in it
+git log --stat patchloop/security-fixes -1       # just which files changed
+git diff main patchloop/security-fixes           # compared with your main branch
+git log -p patchloop/security-fixes-server       # for a project in a subfolder
+```
+
+The pull request text PatchLoop would have posted is saved to a file; its path is printed
+at the end of the run as `PR body: …`. To throw the result
+away: `git branch -D patchloop/security-fixes`.
 
 ## The four commands
 
