@@ -52,7 +52,11 @@ def _how(r: FixResult, changes: dict[str, list[tuple[str, str, str]]]) -> str:
     if u.method == "raise-bound" and changes.get(u.package):
         return "; ".join(f"{file}: `{old}` → `{new}`" for file, old, new in changes[u.package])
     if u.method == "parent-upgrade":
-        return f"upgraded with {', '.join(u.parents)}"
+        lifted = f"upgraded with {', '.join(u.parents)}"
+        edits = changes.get(u.package)
+        if edits:  # pip: the parent's line changed too; show it for the reviewer
+            lifted += ": " + "; ".join(f"{file}: `{old}` → `{new}`" for file, old, new in edits)
+        return lifted
     if u.method == "override":
         parents = f" ({', '.join(u.parents)} caps it)" if u.parents else ""
         return f"**forced via override**{parents}; check it works with the parent"

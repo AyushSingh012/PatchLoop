@@ -11,7 +11,9 @@
 4. **Upgrades and tests.** It applies the upgrades (only the lockfile and, when needed,
    `pyproject.toml` / `package.json` change) and runs the tests. If they fail, it finds the
    upgrade that breaks them and leaves just that one out.
-5. **Scans again.** Only what the new scan no longer finds counts as fixed.
+5. **Scans again.** Only what the new scan no longer finds counts as fixed. If the version
+   it picked turns out to have a *different* known problem (one the old version was too old
+   to have), it picks again, aiming past that one too, and repeats the test and scan once.
 6. **Opens one pull request.** It commits to the branch `patchloop/security-fixes`
    (rebuilt from the base branch every run) and opens the PR, or updates the one already
    open. There is never more than one.

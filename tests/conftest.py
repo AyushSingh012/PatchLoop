@@ -65,11 +65,13 @@ def saved_pip_resolution(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
 
     real = pipreqs.resolve
 
-    def resolve(project_dir: Path, paths: list[Path], env: object = None) -> pipreqs.Resolved:
+    def resolve(
+        project_dir: Path, paths: list[Path], env: object = None, **kw: object
+    ) -> pipreqs.Resolved:
         saved = PIP_DATA / f"{project_dir.name}.txt"
-        if saved.is_file():
+        if saved.is_file() and not kw:
             return pipreqs.parse_compiled(saved.read_text("utf-8"))
-        return real(project_dir, paths)
+        return real(project_dir, paths, **kw)  # type: ignore[arg-type]
 
     monkeypatch.setattr(pipreqs, "resolve", resolve)
 

@@ -295,8 +295,9 @@ A folder with `requirements.txt` (and no uv.lock / poetry.lock) works too. Patch
 uv what a fresh `pip install -r requirements.txt` would get, dependencies of dependencies
 included, scans that, and fixes by editing the requirement lines in their own style
 (`requests==2.31.0` → `requests==2.33.0`). A vulnerable package no file lists gets a
-`name>=version` line under a comment. `-r` / `-c` includes and pip-tools compiled files
-are handled; tests run in a fresh virtualenv with `python -m pytest -q` when pytest is in
+`name>=version` line under a comment; when a listed parent pins an old version of it
+(`fastapi` holding back `starlette`), the parent is upgraded to the lowest release that
+allows the fix. `-r` / `-c` includes and pip-tools compiled files are handled; tests run in a fresh virtualenv with `python -m pytest -q` when pytest is in
 the requirements. Details: [pip projects](https://ayushsingh012.github.io/PatchLoop/guides/pip/).
 
 ## Poetry projects

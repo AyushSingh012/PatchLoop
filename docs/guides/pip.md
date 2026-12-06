@@ -42,6 +42,21 @@ urllib3>=2.6.0
 PatchLoop then works out the install again to confirm the fixed version is really the
 one installed.
 
+## When a parent package holds it back
+
+Sometimes the package you list pins an old version of something it uses. For example,
+`fastapi==0.110.0` only allows `starlette` below 0.37, so starlette can't be fixed on its
+own. PatchLoop then upgrades **the parent** instead, to the **lowest** release that allows
+the fixed version, and keeps your line's style:
+
+```text
+fastapi==0.110.0   →   fastapi==0.120.1
+```
+
+The PR shows it as "upgraded with fastapi", with the exact line change, so a reviewer can
+check the bigger upgrade. A parent upgrade that would cross a major version (say 1.x → 2.x)
+is refused unless you set `allow_major_upgrades: true`.
+
 ## pip-tools (`requirements.in`)
 
 If `requirements.txt` is compiled from `requirements.in` by pip-tools, it pins every

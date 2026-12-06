@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -180,26 +181,65 @@ def parse_compiled(text: str) -> Resolved:
 _CACHE: dict[str, Resolved] = {}
 
 
-def resolve(project_dir: Path, paths: list[Path], env: dict[str, str] | None = None) -> Resolved:
-    """What ``pip install -r`` would install now, via ``uv pip compile`` (installs nothing)."""
+def resolve(
+    project_dir: Path,
+    paths: list[Path],
+    env: dict[str, str] | None = None,
+    *,
+    constraints: list[str] | None = None,
+    lowest_direct: bool = False,
+) -> Resolved:
+    """What ``pip install -r`` would install now, via ``uv pip compile`` (installs nothing).
+
+    ``constraints``: extra requirement lines that must hold (e.g. ``starlette>=0.47.2``).
+    ``lowest_direct``: pick the lowest allowed version of each listed package, to find the
+    smallest parent upgrade that makes room for a fix.
+    """
+    extra = sorted(constraints or [])
     key = hashlib.sha256(
         b"\0".join(p.as_posix().encode() + b"\0" + p.read_bytes() for p in paths)
+        + repr((extra, lowest_direct)).encode()
     ).hexdigest()
     if key in _CACHE:
         return _CACHE[key]
     cmd = ["uv", "pip", "compile", "--quiet", "--no-header", *(str(p) for p in paths)]
-    try:
-        result = proc.run(cmd, cwd=project_dir, timeout=RESOLVE_TIMEOUT_S, env=env)
-    except ToolNotFoundError as exc:
-        raise ResolveError("uv is not installed; it is needed for requirements.txt") from exc
-    except ToolTimeoutError as exc:
-        raise ResolveError(f"uv pip compile timed out after {RESOLVE_TIMEOUT_S}s") from exc
+    if lowest_direct:
+        cmd += ["--resolution", "lowest-direct"]
+    with tempfile.TemporaryDirectory(prefix="patchloop-") as tmp:
+        if extra:
+            extra_file = Path(tmp) / "constraints.txt"  # outside the project: never committed
+            extra_file.write_text("\n".join(extra) + "\n", encoding="utf-8")
+            cmd += ["--constraint", str(extra_file)]
+        try:
+            result = proc.run(cmd, cwd=project_dir, timeout=RESOLVE_TIMEOUT_S, env=env)
+        except ToolNotFoundError as exc:
+            raise ResolveError("uv is not installed; it is needed for requirements.txt") from exc
+        except ToolTimeoutError as exc:
+            raise ResolveError(f"uv pip compile timed out after {RESOLVE_TIMEOUT_S}s") from exc
     if not result.ok:
         tail = [ln for ln in result.stderr.strip().splitlines() if ln.strip()][-3:]
         raise ResolveError(" ".join(tail) or f"uv pip compile failed ({result.returncode})")
     resolved = parse_compiled(result.stdout)
     _CACHE[key] = resolved
     return resolved
+
+
+def loosen(texts: dict[Path, str], package: str) -> dict[Path, str]:
+    """Let ``package`` move up freely: each of its lines becomes ``>=`` its current lowest
+    allowed version (pins and upper bounds dropped), so a resolver can pick a newer one."""
+    name = normalize_package(package)
+    out = {}
+    for path, text in texts.items():
+        src = text.splitlines()
+        for i, raw in enumerate(src):
+            req = _requirement(raw)
+            if req is None or normalize_package(req.name) != name:
+                continue
+            floors = [s.version for s in req.specifier if s.operator in ("==", ">=", "~=", "===")]
+            src[i] = _line(f">={floors[0]}" if floors else "", raw)
+        nl = _newline(text)
+        out[path] = nl.join(src) + (nl if text.endswith("\n") else "")
+    return out
 
 
 # --- editing -------------------------------------------------------------------------

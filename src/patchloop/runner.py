@@ -49,6 +49,7 @@ from patchloop.models import (
     MANIFEST,
     ExitCode,
     Finding,
+    FixResult,
     FixStatus,
     RunReport,
     Severity,
@@ -324,6 +325,31 @@ def _publish(
     (outcome.run_dir / "report.json").write_text(report.model_dump_json(indent=2), "utf-8")
 
 
+AnyFixer = UvFixer | PoetryFixer | JsFixer | PipFixer
+
+
+def _avoid_introduced(
+    results: list[FixResult], after: list[Finding], kept: list[Upgrade]
+) -> list[Finding]:
+    """New advisories on packages PatchLoop itself upgraded, recast as findings on the old
+    version, so the next plan picks a target that avoids them too."""
+    by_key = {f.key: f for f in after}
+    from_version = {normalize_package(u.package): u.from_version for u in kept}
+    out = []
+    for r in results:
+        f = by_key.get(r.finding_key)
+        if r.status is not FixStatus.INTRODUCED or f is None:
+            continue
+        old = from_version.get(normalize_package(f.package, f.ecosystem))
+        if old is not None:
+            out.append(
+                f.model_copy(
+                    update={"installed_version": old, "in_lockfile": True, "fixed_in_source": False}
+                )
+            )
+    return out
+
+
 def _fix_in_worktree(
     wt: Worktree,
     cfg: Config,
@@ -361,132 +387,155 @@ def _fix_in_worktree(
         """Every manifest (the root and each workspace member) allows ``version``."""
         return all(allows_one(text, package, version) for text in manifest_texts)
 
-    plan = build_plan(
-        before.shown,
-        graph,
-        manifest_texts[0],
-        project.lockfile,
-        index or (NpmIndex(names=js_lock.names) if js_lock else PyPIIndex()),
-        cfg.allow_major_upgrades,
-        extras=before.below_threshold,
-        registry=registry,
-        manifest_allows=allows_all,
-    )
-    rank = _priority(before)
-    plan.upgrades.sort(key=lambda u: (-rank.get(u.package, 0), u.package))
-
-    fixer: UvFixer | PoetryFixer | JsFixer | PipFixer
-    if pip:
-        fixer = PipFixer(project.root, graph, env)
-    elif js:
-        fixer = JsFixer(
-            project.root, project.manager, project.lockfile, graph, env, project.members
-        )
-    elif project.manager == "poetry":
-        fixer = PoetryFixer(project.root, graph, env)
-    else:
-        fixer = UvFixer(project.root, graph, env, project.members)
-    resolvable, blocked = fixer.resolve_each(plan.upgrades)
-    if fixer.resolver_errors:
-        (run_dir / "logs").mkdir(parents=True, exist_ok=True)
-        (run_dir / "logs" / "resolver.log").write_text(
-            "".join(f"{pkg}: {msg}\n" for pkg, msg in fixer.resolver_errors.items()), "utf-8"
-        )
-    outcome = FixOutcome(
-        exit_code=ExitCode.OK, plan=plan, resolvable=resolvable, blocked=blocked, scan=before
-    )
-    if dry_run:
-        outcome.dry_run = True
-        return outcome
-
     validator = Validator(
         project.root, cfg.validation, project.manager, env, run_dir / "logs", project.members
     )
-    fixer.restore()
-    # Nothing to try: skip the install and test run (and don't fail on tests already broken).
-    baseline = validator.run("baseline") if resolvable else None
-    if baseline is not None and not baseline.passed:
-        if baseline.failed_tests == [INSTALL_FAILED]:
-            raise FixError(
-                f"installing the project failed on {wt.ref} before any change "
-                f"(`{shlex.join(validator.install_cmd)}`). Log: {baseline.log_path}"
-            )
-        what = ", ".join(baseline.failed_tests) or "tests failed"
-        raise FixError(
-            f"tests already fail on {wt.ref} before any change ({what}); "
-            f"fix them first. Log: {baseline.log_path}"
-        )
-
+    baseline: ValidationResult | None = None
+    baseline_done = False
     counter = 0
+    extra: list[Finding] = []
+    """Advisories the first round's upgrades ran into; the second round plans around them."""
+    notes: list[str] = []
+    for round_no in (1, 2):
+        plan = build_plan(
+            [*before.shown, *extra],
+            graph,
+            manifest_texts[0],
+            project.lockfile,
+            index or (NpmIndex(names=js_lock.names) if js_lock else PyPIIndex()),
+            cfg.allow_major_upgrades,
+            extras=before.below_threshold,
+            registry=registry,
+            manifest_allows=allows_all,
+        )
+        rank = _priority(before)
+        plan.upgrades.sort(key=lambda u: (-rank.get(u.package, 0), u.package))
 
-    def test(upgrades: list[Upgrade]) -> ValidationResult:
-        nonlocal counter
-        counter += 1
-        try:
-            fixer.apply(upgrades)
-        except LockError:
-            return ValidationResult(ran=False, passed=False, failed_tests=["<resolution failed>"])
-        return validator.run(f"try-{counter:02d}")
-
-    if validator.tests_enabled and cfg.validation.isolate_breakers:
-        iso = isolate_breakers(resolvable, test)
-        kept, breakers, final = iso.kept, iso.breakers, iso.final
-        outcome.test_runs = iso.test_runs
-    else:
-        final = test(resolvable) if resolvable else None
-        outcome.test_runs = 1 if resolvable else 0
-        if final is not None and not final.passed:
-            kept, breakers = [], {u.package: final for u in resolvable}
+        fixer: AnyFixer
+        if pip:
+            fixer = PipFixer(project.root, graph, env, cfg.allow_major_upgrades)
+        elif js:
+            fixer = JsFixer(
+                project.root, project.manager, project.lockfile, graph, env, project.members
+            )
+        elif project.manager == "poetry":
+            fixer = PoetryFixer(project.root, graph, env)
         else:
-            kept, breakers = resolvable, {}
+            fixer = UvFixer(project.root, graph, env, project.members)
+        resolvable, blocked = fixer.resolve_each(plan.upgrades)
+        if fixer.resolver_errors:
+            (run_dir / "logs").mkdir(parents=True, exist_ok=True)
+            with (run_dir / "logs" / "resolver.log").open("a", encoding="utf-8") as fh:
+                fh.write("".join(f"{pkg}: {msg}\n" for pkg, msg in fixer.resolver_errors.items()))
+        outcome = FixOutcome(
+            exit_code=ExitCode.OK, plan=plan, resolvable=resolvable, blocked=blocked, scan=before
+        )
+        if dry_run:
+            outcome.dry_run = True
+            return outcome
 
-    fixer.apply(kept)  # leave exactly the kept upgrades in place
-    outcome.kept = kept
-    outcome.manifest = MANIFEST[project.manager]
-    outcome.manifest_changes = {
-        k: v for k, v in fixer.manifest_changes.items() if k in {u.package for u in kept}
-    }
-    changed = changed_files(wt)
-    expected = [project.lockfile.name, *(project.manifest_label(m) for m in manifests)]
-    unexpected = sorted(set(changed) - allowed_files(wt, expected))
-    if unexpected:
         fixer.restore()
-        raise FixError(
-            f"files other than {MANIFEST[project.manager]} and the lockfile changed: {unexpected}"
-        )
-    outcome.changed = changed
+        if not baseline_done:
+            # Nothing to try: skip the install and test run (and don't fail on tests already
+            # broken).
+            baseline = validator.run("baseline") if resolvable else None
+            baseline_done = True
+            if baseline is not None and not baseline.passed:
+                if baseline.failed_tests == [INSTALL_FAILED]:
+                    raise FixError(
+                        f"installing the project failed on {wt.ref} before any change "
+                        f"(`{shlex.join(validator.install_cmd)}`). Log: {baseline.log_path}"
+                    )
+                what = ", ".join(baseline.failed_tests) or "tests failed"
+                raise FixError(
+                    f"tests already fail on {wt.ref} before any change ({what}); "
+                    f"fix them first. Log: {baseline.log_path}"
+                )
 
-    # Rebuild from the fixed files and scan again: the rebuilt image decides what is gone.
-    built_after = built_before
-    if builder is not None and kept:
-        built_after = builder.build_and_scan(wt.project_dir, "after")
-    after = scan_project(
-        project, cfg, run_id, run_dir / "raw-after", only, today=today,
-        imports=[*imports, *built_after],
-    )  # fmt: skip
-    if builder is not None:
-        after_label = "after" if kept else "before"
-        outcome.image_check = compare(
-            builder.image_findings(before.findings, "before"),
-            builder.image_findings(after.findings, after_label),
-            list(cfg.image_scanners),
+        def test(upgrades: list[Upgrade], fixer: AnyFixer = fixer) -> ValidationResult:
+            nonlocal counter
+            counter += 1
+            try:
+                fixer.apply(upgrades)
+            except LockError:
+                return ValidationResult(
+                    ran=False, passed=False, failed_tests=["<resolution failed>"]
+                )
+            return validator.run(f"try-{counter:02d}")
+
+        if validator.tests_enabled and cfg.validation.isolate_breakers:
+            iso = isolate_breakers(resolvable, test)
+            kept, breakers, final = iso.kept, iso.breakers, iso.final
+        else:
+            final = test(resolvable) if resolvable else None
+            if final is not None and not final.passed:
+                kept, breakers = [], {u.package: final for u in resolvable}
+            else:
+                kept, breakers = resolvable, {}
+        outcome.test_runs = counter
+
+        fixer.apply(kept)  # leave exactly the kept upgrades in place
+        outcome.kept = kept
+        outcome.manifest = MANIFEST[project.manager]
+        outcome.manifest_changes = {
+            k: v for k, v in fixer.manifest_changes.items() if k in {u.package for u in kept}
+        }
+        changed = changed_files(wt)
+        expected = [project.lockfile.name, *(project.manifest_label(m) for m in manifests)]
+        unexpected = sorted(set(changed) - allowed_files(wt, expected))
+        if unexpected:
+            fixer.restore()
+            raise FixError(
+                f"files other than {MANIFEST[project.manager]} and the lockfile changed: "
+                f"{unexpected}"
+            )
+        outcome.changed = changed
+
+        # Rebuild from the fixed files and scan again: the rebuilt image decides what is gone.
+        after_label = "after" if round_no == 1 else f"after{round_no}"
+        built_after = built_before
+        if builder is not None and kept:
+            built_after = builder.build_and_scan(wt.project_dir, after_label)
+        after = scan_project(
+            project, cfg, run_id, run_dir / f"raw-after{'' if round_no == 1 else round_no}",
+            only, today=today, imports=[*imports, *built_after],
+        )  # fmt: skip
+        if builder is not None:
+            outcome.image_check = compare(
+                builder.image_findings(before.findings, "before"),
+                builder.image_findings(after.findings, after_label if kept else "before"),
+                list(cfg.image_scanners),
+            )
+        # An import finding whose lockfile version is now fixed is gone, as far as the PR
+        # goes.
+        present = [f for f in after.findings if not f.fixed_in_source]
+        present_keys = {f.key for f in present}
+        results = classify(
+            before.shown,
+            before.ignored,
+            before.below_threshold,
+            plan,
+            kept,
+            breakers,
+            blocked,
+            before.findings,
+            [f for f in after.shown if f.key in present_keys],
+            tests_ran=validator.tests_enabled,
+            after_all=present,
         )
-    # An import finding whose lockfile version is now fixed is gone, as far as the PR goes.
-    present = [f for f in after.findings if not f.fixed_in_source]
-    present_keys = {f.key for f in present}
-    results = classify(
-        before.shown,
-        before.ignored,
-        before.below_threshold,
-        plan,
-        kept,
-        breakers,
-        blocked,
-        before.findings,
-        [f for f in after.shown if f.key in present_keys],
-        tests_ran=validator.tests_enabled,
-        after_all=present,
-    )
+        more = _avoid_introduced(results, after.findings, kept) if round_no == 1 else []
+        if not more:
+            break
+        # The first choice of version brought in an advisory the old version didn't have
+        # (it was too old to be affected): plan again, aiming above that one too.
+        extra = more
+        names = sorted({f.package for f in more})
+        notes.append(
+            f"Raised the target for {', '.join(names)}: the first choice was affected by "
+            f"{', '.join(sorted({f.advisory_id for f in more}))}, which the old version wasn't."
+        )
+        fixer.restore()
+    outcome.warnings += notes
     outcome.report = RunReport(
         run_id=run_id,
         repo=wt.repo_root.name,

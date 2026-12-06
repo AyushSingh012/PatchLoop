@@ -1,0 +1,11 @@
+description: fastapi pins an old starlette; the fix upgrades fastapi to the lowest release that allows a safe starlette.
+manager: pip
+seed: {}
+expected:
+  scan:
+    - {package: starlette, installed: 0.36.3, advisory: CVE-2024-47874, direct: false}
+  fix:
+    exit_code: 1
+    changed_files: [requirements.txt]
+    results:
+      - {package: starlette, status: FIXED_AND_VALIDATED, method: parent-upgrade, min_to_version: 0.40.0}

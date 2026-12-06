@@ -200,3 +200,20 @@ def test_a_breaker_drops_only_its_own_copy() -> None:
 
     iso = isolate_breakers([a, b], test)
     assert iso.kept == [a] and set(iso.breakers) == {"lodash"}
+
+
+def test_new_advisories_on_upgraded_packages_are_planned_around() -> None:
+    from patchloop.models import FixResult
+    from patchloop.runner import _avoid_introduced
+
+    new = f("starlette", "CVE-NEW", version="0.47.3")
+    other = f("brand-new-dep", "CVE-OTHER", version="1.0")
+    kept = [Upgrade(package="starlette", from_version="0.36.3", to_version="0.47.2",
+                    method="parent-upgrade", finding_keys=[])]  # fmt: skip
+    results = [
+        FixResult(finding_key=new.key, status=FixStatus.INTRODUCED),
+        FixResult(finding_key=other.key, status=FixStatus.INTRODUCED),
+    ]
+    [planned] = _avoid_introduced(results, [new, other], kept)
+    assert planned.package == "starlette" and planned.installed_version == "0.36.3"
+    assert planned.in_lockfile and planned.key == new.key

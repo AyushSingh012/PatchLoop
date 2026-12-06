@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **pip projects: parent upgrades.** When a listed package pins an old version of
+  something it uses (`fastapi==0.110.0` holding back `starlette`), PatchLoop upgrades the
+  parent to the lowest release that allows the fix, in the line's own style; never across a
+  major version unless `allow_major_upgrades` is on.
+- **A second try when a fix brings in a new problem.** If the chosen version has another
+  known advisory that the old version was too old to have, PatchLoop plans again with that
+  one included (one extra round), instead of giving up on the PR.
+
 ## 0.5.0 (2026-12-06)
 
 - **pip projects (`requirements.txt`)**: scanned as a fresh install would resolve them

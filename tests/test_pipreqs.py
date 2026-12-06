@@ -163,3 +163,69 @@ def test_fixer_restores_crlf_files_byte_for_byte(tmp_path: Path) -> None:
     req.write_bytes(b"changed\n")
     fixer.restore()
     assert req.read_bytes() == b"fastapi==0.110.0\r\nrequests==2.31.0\r\n"
+
+
+def test_parent_is_upgraded_to_the_lowest_release_that_allows_the_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from patchloop.fixers.pip_fix import PipFixer
+    from patchloop.lockgraph import LockGraph
+    from patchloop.models import Upgrade
+
+    req = tmp_path / "requirements.txt"
+    req.write_text("fastapi==0.110.0\n")
+
+    def fake_resolve(project_dir: Path, paths: list[Path], env: object = None, **kw: object):  # type: ignore[no-untyped-def]
+        text = req.read_text()
+        if kw.get("lowest_direct"):  # loosened fastapi + starlette>=0.49.1 constraint
+            assert "fastapi>=0.110.0" in text and kw["constraints"] == ["starlette>=0.49.1"]
+            return pipreqs.parse_compiled("fastapi==0.120.1\nstarlette==0.49.1\n")
+        if "fastapi==0.120.1" in text:
+            return pipreqs.parse_compiled("fastapi==0.120.1\nstarlette==0.49.3\n")
+        if "starlette>=" in text:
+            raise pipreqs.ResolveError("No solution found: fastapi==0.110.0 needs starlette<0.37")
+        return pipreqs.parse_compiled("fastapi==0.110.0\nstarlette==0.36.3\n")
+
+    monkeypatch.setattr(pipreqs, "resolve", fake_resolve)
+    graph = LockGraph(
+        root="app", direct={"fastapi"}, edges={"app": {"fastapi"}, "fastapi": {"starlette"}}
+    )
+    fixer = PipFixer(tmp_path, graph, {})
+    up = Upgrade(package="starlette", from_version="0.36.3", to_version="0.49.1",
+                 method="lock-upgrade", finding_keys=[])  # fmt: skip
+    accepted, blocked = fixer.resolve_each([up])
+    assert blocked == {}
+    [lifted] = accepted
+    assert (lifted.method, lifted.parents) == ("parent-upgrade", ["fastapi"])
+    fixer.apply(accepted)
+    assert req.read_text() == "fastapi==0.120.1\n"  # same style, no extra lines
+    assert fixer.manifest_changes["starlette"] == [
+        ("requirements.txt", "fastapi==0.110.0", "fastapi==0.120.1")
+    ]
+
+
+def test_a_parent_major_upgrade_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from patchloop.fixers.pip_fix import PipFixer
+    from patchloop.lockgraph import LockGraph
+    from patchloop.models import Upgrade
+
+    req = tmp_path / "requirements.txt"
+    req.write_text("parent==1.4.0\n")
+
+    def fake_resolve(project_dir: Path, paths: list[Path], env: object = None, **kw: object):  # type: ignore[no-untyped-def]
+        if kw.get("lowest_direct"):
+            return pipreqs.parse_compiled("parent==2.0.0\nchild==3.1.0\n")
+        if "parent==2.0.0" in req.read_text():
+            return pipreqs.parse_compiled("parent==2.0.0\nchild==3.1.0\n")
+        if "child>=" in req.read_text():
+            raise pipreqs.ResolveError("conflict")
+        return pipreqs.parse_compiled("parent==1.4.0\nchild==3.0.0\n")
+
+    monkeypatch.setattr(pipreqs, "resolve", fake_resolve)
+    graph = LockGraph(root="app", direct={"parent"}, edges={"app": {"parent"}, "parent": {"child"}})
+    up = Upgrade(package="child", from_version="3.0.0", to_version="3.1.0",
+                 method="lock-upgrade", finding_keys=[])  # fmt: skip
+    accepted, blocked = PipFixer(tmp_path, graph, {}).resolve_each([up])
+    assert accepted == [] and "parent does not allow child 3.1.0" in blocked["child"]
+    accepted, _ = PipFixer(tmp_path, graph, {}, allow_major=True).resolve_each([up])
+    assert accepted and accepted[0].method == "parent-upgrade"
