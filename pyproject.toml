@@ -1,6 +1,6 @@
 [project]
 name = "patchloop"
-version = "0.3.0"
+version = "0.4.0"
 description = "Fix vulnerable dependencies in Python and JavaScript projects: upgrade, test, rescan, one PR."
 readme = "README.md"
 license = "MIT"

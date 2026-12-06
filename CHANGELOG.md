@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-06)
 
 - **Many projects in one command**: `patchloop scan` on a folder of repos scans every
   project in it and prints a summary table; `patchloop fix --all` fixes them all (one PR
