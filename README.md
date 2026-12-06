@@ -1,13 +1,14 @@
 # PatchLoop
 
+📖 **[Documentation](https://ayushsingh012.github.io/PatchLoop/)** ·
+**[Which command do I run?](https://ayushsingh012.github.io/PatchLoop/commands/)** ·
+[PyPI](https://pypi.org/project/patchloop/)
+
 Finds vulnerable dependencies in a Python project (uv or Poetry) or a JavaScript project
 (npm, pnpm or yarn: Next.js, React, Node), upgrades them to the
 lowest safe version, runs your tests, rescans to confirm each fix, and opens **one** GitHub
 pull request with everything that is confirmed. Nothing counts as fixed without a clean
 rescan, and nothing counts as tested without passing tests.
-
-**Documentation: https://ayushsingh012.github.io/PatchLoop/** (start with
-[Which command do I run?](https://ayushsingh012.github.io/PatchLoop/commands/))
 
 PatchLoop was called VulnPilot up to v0.1.2.
 
