@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- **GitHub Action** (`uses: AyushSingh012/PatchLoop@v0`): run PatchLoop from a workflow,
-  for example every Monday, and get one PR.
+- **Scheduled runs**: `patchloop schedule --every week --day mon --at 06:00` writes a GitHub
+  Actions workflow, so GitHub runs PatchLoop on that schedule and opens one PR.
+- **GitHub Action** (`uses: AyushSingh012/PatchLoop@v0`), which that workflow uses; it can
+  also be added to any workflow by hand.
 
 ## 0.2.0 (2026-12-05)
 

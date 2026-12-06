@@ -287,8 +287,18 @@ Poetry rejects any version that declares `python <4` when the project's range is
 
 ## Run it on a schedule (GitHub Action)
 
-Add `.github/workflows/patchloop.yml` to your repo. GitHub then runs PatchLoop on your
-schedule, and it opens one PR (or updates the open one):
+GitHub can run PatchLoop on a schedule on its own servers (your computer can be off). Each
+run opens one PR, or updates the open one. The quickest way to set it up:
+
+```sh
+patchloop schedule                                   # every Monday at 06:00 UTC
+patchloop schedule --every day --at 22:00            # or --every week --day fri, --every month
+patchloop schedule apps/web --cron "0 6 * * 1-5"     # a project in a subfolder, any cron line
+```
+
+It writes `.github/workflows/patchloop.yml` (or `patchloop-<folder>.yml`) and prints the
+next steps: commit and push the file, and allow Actions to open PRs (below). The file it
+writes looks like this, if you'd rather write it yourself:
 
 ```yaml
 name: PatchLoop

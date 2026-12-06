@@ -16,7 +16,7 @@ from patchloop.build import BuildError, resolve_build_args
 from patchloop.config import BuildConfig, Config, ConfigError, load_config
 from patchloop.detect import DetectError
 from patchloop.fixers.base import LockError
-from patchloop.git_ops import GitError
+from patchloop.git_ops import GitError, repo_slug
 from patchloop.github import GitHubError
 from patchloop.hints import hint_for
 from patchloop.images import ImageScanError, parse_scanners
@@ -26,6 +26,15 @@ from patchloop.report.json_out import write_scan_json
 from patchloop.report.sarif import build_sarif, remaining, write_sarif
 from patchloop.runner import FixError, run_fix
 from patchloop.scanner import resolve_imports, run_scan
+from patchloop.schedule import (
+    ScheduleError,
+    check_cron,
+    cron_for,
+    describe,
+    find_target,
+    workflow_text,
+    write_workflow,
+)
 from patchloop.sources.base import SourceError
 from patchloop.worktree import WorktreeError
 
@@ -368,3 +377,61 @@ def fix_cmd(
         write_sarif(build_sarif(still_open, lock, lockfile_uri(lock), statuses), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
     raise typer.Exit(outcome.exit_code)
+
+
+@app.command("schedule")
+def schedule_cmd(
+    path: PathArg = Path(),
+    every: Annotated[
+        str, typer.Option("--every", help="How often: day, week or month (the 1st).")
+    ] = "week",
+    day: Annotated[str, typer.Option("--day", help="Weekday for --every week.")] = "mon",
+    at: Annotated[str, typer.Option("--at", help="Time of day, HH:MM in UTC.")] = "06:00",
+    cron: Annotated[
+        str | None, typer.Option("--cron", help="A cron line instead, e.g. '0 6 * * 1' (UTC).")
+    ] = None,
+    min_severity: MinSeverityOpt = None,
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing workflow.")] = False,
+) -> None:
+    """Run PatchLoop on a schedule on GitHub's servers (writes a GitHub Actions workflow)."""
+    if min_severity is not None:
+        try:
+            Severity(min_severity.upper())
+        except ValueError:
+            _fail(f"--min-severity must be LOW, MEDIUM, HIGH or CRITICAL, not '{min_severity}'")
+    try:
+        line = check_cron(cron) if cron else cron_for(every, day, at)
+        target = find_target(path)
+        written = write_workflow(
+            target, workflow_text(line, target.project_rel, min_severity), force
+        )
+    except ScheduleError as exc:
+        _fail(exc)
+    rel = written.relative_to(target.repo_root).as_posix()
+    try:
+        slug = repo_slug(target.repo_root)
+    except GitError:
+        slug = "OWNER/REPO"
+    console.print(f"Wrote {rel}: PatchLoop will run {describe(line)}.", highlight=False)
+    console.print("\nNext steps:", highlight=False)
+    console.print(
+        f"1. Commit and push it: git add {rel} && git commit -m 'Run PatchLoop on a schedule'"
+        " && git push",
+        highlight=False,
+    )
+    console.print(
+        "2. Once per repo, let GitHub Actions open pull requests: Settings > Actions > General"
+        " > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'"
+        f"\n   (or: gh api -X PUT repos/{slug}/actions/permissions/workflow"
+        " -F can_approve_pull_request_reviews=true)",
+        highlight=False,
+    )
+    console.print(
+        f"3. To run it now: gh workflow run {written.name}  (or the Actions tab)",
+        highlight=False,
+    )
+    console.print(
+        "Optional: PRs opened with the default token don't start your CI; see the README"
+        " ('Run it on a schedule') to pass a token that does.",
+        highlight=False,
+    )
