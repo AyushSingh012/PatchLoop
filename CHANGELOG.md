@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-06)
 
 - **pip projects (`requirements.txt`)**: scanned as a fresh install would resolve them
   (dependencies of dependencies included, via `uv pip compile`), fixed by editing the
