@@ -21,6 +21,10 @@ pipx install patchloop        # or: uv tool install patchloop
 patchloop --version
 ```
 
+Upgrade with the same tool you installed with: `pipx upgrade patchloop`,
+`uv tool upgrade patchloop`, or `pip install --upgrade patchloop` (there is no
+`pip upgrade`).
+
 To get the latest unreleased code instead:
 `uv tool install "git+https://github.com/AyushSingh012/PatchLoop"`.
 

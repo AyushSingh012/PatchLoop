@@ -18,6 +18,18 @@ common cases:
 ??? question "git has no user.name / user.email"
     `git config user.name "Your Name"` and `git config user.email you@example.com`.
 
+??? question "pip: unknown command \"upgrade\" / how do I upgrade?"
+    Upgrade with the tool you installed with:
+
+    | Installed with | Upgrade with |
+    |---|---|
+    | `pipx install patchloop` | `pipx upgrade patchloop` |
+    | `uv tool install patchloop` | `uv tool upgrade patchloop` |
+    | `pip install patchloop` | `pip install --upgrade patchloop` |
+
+    Mixing tools installs a second copy instead of upgrading. Check with
+    `patchloop --version`.
+
 ??? question "I'm on Windows"
     Windows isn't supported yet. Use [WSL](https://learn.microsoft.com/windows/wsl/install).
 

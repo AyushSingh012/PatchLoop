@@ -11,7 +11,18 @@ pipx install patchloop          # or: uv tool install patchloop
 patchloop --version
 ```
 
-Upgrade later with `pipx upgrade patchloop`.
+### Upgrading later
+
+Use the same tool you installed with (there is no `pip upgrade` command):
+
+| Installed with | Upgrade with |
+|---|---|
+| `pipx install patchloop` | `pipx upgrade patchloop` |
+| `uv tool install patchloop` | `uv tool upgrade patchloop` |
+| `pip install patchloop` | `pip install --upgrade patchloop` |
+
+Mixing them (for example `pip install --upgrade` after a pipx install) adds a second copy
+instead of upgrading the first. `patchloop --version` shows which version runs.
 
 ## 2. Install the tools it uses
 
