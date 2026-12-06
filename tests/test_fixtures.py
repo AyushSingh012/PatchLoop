@@ -50,7 +50,7 @@ class Expected(_Strict):
 
 class FixtureSpec(_Strict):
     description: str
-    manager: Literal["uv", "poetry", "npm", "pnpm", "yarn"]
+    manager: Literal["uv", "poetry", "pip", "npm", "pnpm", "yarn"]
     seed: dict[str, str]
     expected: Expected
 
@@ -65,6 +65,10 @@ def lockfile(d: Path) -> Path:
 
 def locked_versions(d: Path) -> dict[str, str]:
     project = detect_project(d)
+    if project.manager == "pip":
+        from patchloop import pipreqs
+
+        return pipreqs.resolve(d, pipreqs.files(d)).versions
     if project.manager in JS_MANAGERS:
         versions = read_lock(project.manager, project.lockfile).versions
         return {name: min(vs) for name, vs in versions.items()}
@@ -84,7 +88,8 @@ def test_fixture_is_complete(d: Path) -> None:
         tests = [p for p in d.rglob("*.test.mjs") if "node_modules" not in p.parts]
         assert tests, "fixture needs its own tests"
     else:
-        assert (d / "pyproject.toml").is_file()
+        manifest = "requirements.txt" if spec.manager == "pip" else "pyproject.toml"
+        assert (d / manifest).is_file()
         assert list(d.glob("**/tests/test_*.py")), "fixture needs its own tests"
     assert lockfile(d).is_file(), "run scripts/regen_fixtures.py"
 

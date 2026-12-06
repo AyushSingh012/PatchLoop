@@ -34,7 +34,7 @@ Linux use your package manager or the linked pages):
 | `osv-scanner` v2 | finding vulnerabilities (always) | `brew install osv-scanner` |
 | `git` | `fix` | `xcode-select --install` or `brew install git` |
 | `gh`, logged in | opening the pull request | `brew install gh`, then `gh auth login` |
-| `uv` | uv projects | `brew install uv` |
+| `uv` | uv and pip (`requirements.txt`) projects | `brew install uv` |
 | `poetry` | Poetry projects | `pipx install poetry` |
 | `node` + npm / pnpm | JavaScript projects (yarn comes through Node's `corepack`) | `brew install node` |
 | `trivy`, `wizcli`, `docker` | only for [container images](guides/images.md) | see that page |
@@ -54,7 +54,7 @@ Anything missing is listed with the command that installs it.
 ## 3. Look before you fix
 
 Go to your project folder: the one with `pyproject.toml` and `uv.lock` / `poetry.lock`,
-or `package.json` and its lockfile.
+`requirements.txt`, or `package.json` and its lockfile.
 
 ```sh
 cd my-project

@@ -43,10 +43,15 @@ common cases:
 ??? question "… is a member of the workspace at …"
     Run it on the workspace root instead. One run there fixes every member.
 
-??? question "no uv.lock or poetry.lock / no package-lock.json, pnpm-lock.yaml or yarn.lock"
-    PatchLoop needs a lockfile. Create it and commit it: `uv lock`, `poetry lock`,
-    `npm install`, `pnpm install` or `yarn install`. A plain `requirements.txt` isn't
-    supported yet.
+??? question "no uv.lock, poetry.lock or requirements.txt / no package-lock.json, pnpm-lock.yaml or yarn.lock"
+    PatchLoop needs a lockfile or a `requirements.txt`. Create one and commit it:
+    `uv lock`, `poetry lock`, `pip freeze > requirements.txt`, `npm install`,
+    `pnpm install` or `yarn install`.
+
+??? question "uv pip compile … No solution found (pip projects)"
+    The requirements can't be installed together as written (a version conflict), or a
+    package is on a private index. Run `uv pip compile requirements.txt` to see the full
+    message; for a private index, set `UV_INDEX_URL`.
 
 ## During `fix`
 

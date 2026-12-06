@@ -1,0 +1,11 @@
+description: urllib3 is held at a vulnerable version by a -c constraints file; the fix edits that file.
+manager: pip
+seed: {}
+expected:
+  scan:
+    - {package: urllib3, installed: 2.2.1, advisory: CVE-2024-37891}
+  fix:
+    exit_code: 0
+    changed_files: [constraints.txt]
+    results:
+      - {package: urllib3, status: FIXED_AND_VALIDATED, method: raise-bound, min_to_version: 2.2.2}

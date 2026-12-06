@@ -227,8 +227,11 @@ class OsvSource:
             return None
         return parse_version(result.stdout) if result.ok else None
 
-    def collect(self, project: Project) -> list[Finding]:
-        cmd = [TOOL, "scan", "source", "-L", str(project.lockfile), "--format", "json"]
+    def collect(self, project: Project, scan_file: Path | None = None) -> list[Finding]:
+        """Scan the project's lockfile, or ``scan_file`` (pip: the resolved package list,
+        read as a requirements file)."""
+        target = f"requirements.txt:{scan_file}" if scan_file else str(project.lockfile)
+        cmd = [TOOL, "scan", "source", "-L", target, "--format", "json"]
         if self.offline_db is not None:
             cmd[3:3] = ["--offline-vulnerabilities", "--download-offline-databases"]
         try:

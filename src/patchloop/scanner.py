@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from patchloop import pipreqs
 from patchloop.build import BuildSpec, build_image, remove_image
 from patchloop.config import Config, IgnoreRule
 from patchloop.detect import detect_project
@@ -184,7 +185,14 @@ def scan_project(
                 imported_versions[imp.tool] = imp.tool_version
     offline_db = osv_db_dir() if cfg.osv_offline else None
     osv = OsvSource(raw_dir, run=run, offline_db=offline_db)
-    collected = osv.collect(project) + imported
+    scan_file = None
+    if project.manager == "pip":
+        # No lockfile: scan what a fresh install would get, dependencies of dependencies too.
+        resolved = pipreqs.resolve(project.root, pipreqs.files(project.root))
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        scan_file = raw_dir / "requirements.resolved.txt"
+        scan_file.write_text(resolved.text, encoding="utf-8")
+    collected = osv.collect(project, scan_file) + imported
     findings = merge_findings(collected)
     if cfg.enrich:
         warnings += enrich(findings, cache_dir() / "enrich")

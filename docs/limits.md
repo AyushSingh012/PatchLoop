@@ -5,8 +5,10 @@ What PatchLoop doesn't do (yet):
 - **Windows** isn't supported; use [WSL](https://learn.microsoft.com/windows/wsl/install).
 - **Only PyPI and npm packages are fixed.** Operating-system packages in container images
   are reported, not fixed.
-- **A lockfile is required:** `uv.lock`, `poetry.lock`, `package-lock.json`,
-  `pnpm-lock.yaml` or `yarn.lock`. A plain `requirements.txt` isn't supported yet.
+- **Python projects need** `uv.lock`, `poetry.lock` or `requirements.txt`; a project with
+  only `setup.py` / `setup.cfg` isn't supported. JavaScript projects need
+  `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`.
+- **pip projects** are checked for the Python version uv picks on your machine.
 - **Public advisories only.** Advisories come from OSV and fix versions from the public
   pypi.org and registry.npmjs.org (falling back to the advisory's own fixed versions). Public
   packages served through a private mirror work; packages that exist only in a private

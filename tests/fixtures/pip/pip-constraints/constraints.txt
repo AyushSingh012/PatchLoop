@@ -1,0 +1,2 @@
+# Versions we hold back on purpose
+urllib3==2.2.1

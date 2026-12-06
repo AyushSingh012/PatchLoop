@@ -16,7 +16,9 @@ POETRY_FIXTURES = sorted(p.parent for p in FIXTURES.glob("poetry/*/fixture.yaml"
 JS_FIXTURES = sorted(
     p.parent for m in ("npm", "pnpm", "yarn") for p in FIXTURES.glob(f"{m}/*/fixture.yaml")
 )
-ALL_FIXTURES = UV_FIXTURES + POETRY_FIXTURES + JS_FIXTURES
+PIP_FIXTURES = sorted(p.parent for p in FIXTURES.glob("pip/*/fixture.yaml"))
+ALL_FIXTURES = UV_FIXTURES + POETRY_FIXTURES + JS_FIXTURES + PIP_FIXTURES
+PIP_DATA = TESTS / "data" / "pip"
 
 
 def fixture_dir(name: str) -> Path:
@@ -51,6 +53,25 @@ def fake_osv_runner(name: str, *, version: str = "2.7.1") -> Runner:
 def shared_osv_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """One local OSV database for the whole test run (36 MB; downloaded once)."""
     return tmp_path_factory.mktemp("osv-db")
+
+
+@pytest.fixture(autouse=True)
+def saved_pip_resolution(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Offline tests replay each pip fixture's saved `uv pip compile` output (live tests,
+    marked integration, resolve for real)."""
+    if request.node.get_closest_marker("integration"):
+        return
+    from patchloop import pipreqs
+
+    real = pipreqs.resolve
+
+    def resolve(project_dir: Path, paths: list[Path], env: object = None) -> pipreqs.Resolved:
+        saved = PIP_DATA / f"{project_dir.name}.txt"
+        if saved.is_file():
+            return pipreqs.parse_compiled(saved.read_text("utf-8"))
+        return real(project_dir, paths)
+
+    monkeypatch.setattr(pipreqs, "resolve", resolve)
 
 
 @pytest.fixture(autouse=True)

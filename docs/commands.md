@@ -58,8 +58,8 @@ You can name several folders at once (`patchloop scan server client`), or use `-
 every project inside a folder; see [Many projects at once](guides/many-projects.md).
 
 Each folder gets its own branch (`patchloop/security-fixes-server`) and its own pull
-request. A project is a folder with `pyproject.toml` + `uv.lock` / `poetry.lock`, or
-`package.json` + a lockfile. `scan` on a folder that holds several projects scans them all;
+request. A project is a folder with `pyproject.toml` + `uv.lock` / `poetry.lock`, a
+`requirements.txt`, or `package.json` + a lockfile. `scan` on a folder that holds several projects scans them all;
 `fix` asks for `--all` first. Workspaces (one lockfile shared by several packages) are different: run
 PatchLoop once on the workspace root; see [Workspaces and monorepos](guides/workspaces.md).
 

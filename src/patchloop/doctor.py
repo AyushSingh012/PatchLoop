@@ -47,7 +47,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         "uv",
         ("uv", "--version"),
         required=True,
-        purpose="locks, upgrades and installs uv projects",
+        purpose="uv projects, and resolving / installing requirements.txt projects",
         install_hint="brew install uv",
         linux_hint="https://docs.astral.sh/uv/getting-started/installation/",
     ),

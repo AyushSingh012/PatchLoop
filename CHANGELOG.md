@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **pip projects (`requirements.txt`)**: scanned as a fresh install would resolve them
+  (dependencies of dependencies included, via `uv pip compile`), fixed by editing the
+  requirement lines in their own style, tested in a fresh virtualenv. Follows `-r` / `-c`
+  includes and pip-tools compiled files; an unlisted vulnerable package gets a minimum
+  version line.
+
 ## 0.4.0 (2026-12-06)
 
 - **Many projects in one command**: `patchloop scan` on a folder of repos scans every

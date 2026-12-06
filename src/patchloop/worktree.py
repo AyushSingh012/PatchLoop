@@ -115,9 +115,11 @@ def worktree(
     try:
         sha = _must(git(["rev-parse", "HEAD"], dest), "git rev-parse")
         project_dir = dest / rel
-        if not any((project_dir / m).is_file() for m in ("pyproject.toml", "package.json")):
+        manifests = ("pyproject.toml", "package.json", "requirements.txt")
+        if not any((project_dir / m).is_file() for m in manifests):
             raise WorktreeError(
-                f"{rel.as_posix() or '.'} has no pyproject.toml or package.json on {ref}"
+                f"{rel.as_posix() or '.'} has no pyproject.toml, package.json or "
+                f"requirements.txt on {ref}"
             )
         project_rel = "" if rel == Path() else rel.as_posix()  # keeps dot-folders intact
         yield Worktree(repo, dest, project_dir, project_rel, ref, sha)

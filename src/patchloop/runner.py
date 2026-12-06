@@ -14,12 +14,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from patchloop import pipreqs
 from patchloop.build import BuildSpec, ImageCheck, build_image, compare, remove_image
 from patchloop.classify import classify, exit_code
 from patchloop.config import BuildConfig, Config
 from patchloop.detect import detect_project
 from patchloop.fixers.base import LockError
 from patchloop.fixers.js_fix import JsFixer
+from patchloop.fixers.pip_fix import PipFixer
 from patchloop.fixers.poetry_fix import PoetryFixer
 from patchloop.fixers.uv_fix import UvFixer
 from patchloop.git_ops import (
@@ -344,10 +346,16 @@ def _fix_in_worktree(
         imports=[*imports, *built_before],
     )  # fmt: skip
     graph = load_graph(project)
-    manifest_texts = [m.read_text(encoding="utf-8") for m in project.manifests()]
+    pip = project.manager == "pip"
+    manifests = pipreqs.files(project.root) if pip else project.manifests()
+    manifest_texts = [m.read_text(encoding="utf-8") for m in manifests]
     js = project.manager in JS_MANAGERS
     js_lock = read_lock(project.manager, project.lockfile) if js else None
-    allows_one = js_manifest.manifest_allows if js else pyproject_allows
+    allows_one = js_manifest.manifest_allows if js else pipreqs.allows if pip else pyproject_allows
+    registry = js_lock.registry if js_lock else None
+    if pip:  # everything the resolver installs from the index, not URL / git / path lines
+        installed = set(pipreqs.resolve(project.root, manifests).versions)
+        registry = installed - pipreqs.not_from_index(manifests)
 
     def allows_all(_text: str, package: str, version: str) -> bool:
         """Every manifest (the root and each workspace member) allows ``version``."""
@@ -361,14 +369,16 @@ def _fix_in_worktree(
         index or (NpmIndex(names=js_lock.names) if js_lock else PyPIIndex()),
         cfg.allow_major_upgrades,
         extras=before.below_threshold,
-        registry=js_lock.registry if js_lock else None,
+        registry=registry,
         manifest_allows=allows_all,
     )
     rank = _priority(before)
     plan.upgrades.sort(key=lambda u: (-rank.get(u.package, 0), u.package))
 
-    fixer: UvFixer | PoetryFixer | JsFixer
-    if js:
+    fixer: UvFixer | PoetryFixer | JsFixer | PipFixer
+    if pip:
+        fixer = PipFixer(project.root, graph, env)
+    elif js:
         fixer = JsFixer(
             project.root, project.manager, project.lockfile, graph, env, project.members
         )
@@ -437,7 +447,7 @@ def _fix_in_worktree(
         k: v for k, v in fixer.manifest_changes.items() if k in {u.package for u in kept}
     }
     changed = changed_files(wt)
-    expected = [project.lockfile.name, *(project.manifest_label(m) for m in project.manifests())]
+    expected = [project.lockfile.name, *(project.manifest_label(m) for m in manifests)]
     unexpected = sorted(set(changed) - allowed_files(wt, expected))
     if unexpected:
         fixer.restore()

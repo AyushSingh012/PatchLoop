@@ -1,0 +1,11 @@
+description: The jinja2 upgrade breaks a test, so it is left out and reported.
+manager: pip
+seed: {}
+expected:
+  scan:
+    - {package: jinja2, installed: 3.1.2, advisory: CVE-2024-22195}
+  fix:
+    exit_code: 1
+    changed_files: []
+    results:
+      - {package: jinja2, status: FIXED_BUT_TESTS_FAILED, note_contains: test_needs_this_exact_jinja2}

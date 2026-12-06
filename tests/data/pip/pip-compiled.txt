@@ -1,0 +1,18 @@
+certifi==2026.11.20
+    # via
+    #   -r requirements.txt
+    #   requests
+charset-normalizer==3.5.3
+    # via
+    #   -r requirements.txt
+    #   requests
+idna==3.21
+    # via
+    #   -r requirements.txt
+    #   requests
+requests==2.32.4
+    # via -r requirements.txt
+urllib3==2.2.1
+    # via
+    #   -r requirements.txt
+    #   requests

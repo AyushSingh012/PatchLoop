@@ -40,7 +40,7 @@ def test_commit_sha_is_none_outside_git(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("files", "pyproject", "match"),
     [
-        ((), PYPROJECT, "no uv.lock or poetry.lock"),
+        ((), PYPROJECT, "no uv.lock, poetry.lock or requirements.txt"),
         (("uv.lock",), "not = [valid", "not valid TOML"),
     ],
 )

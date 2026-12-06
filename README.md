@@ -4,7 +4,7 @@
 **[Which command do I run?](https://ayushsingh012.github.io/PatchLoop/commands/)** ·
 [PyPI](https://pypi.org/project/patchloop/)
 
-Finds vulnerable dependencies in a Python project (uv or Poetry) or a JavaScript project
+Finds vulnerable dependencies in a Python project (uv, Poetry or `requirements.txt`) or a JavaScript project
 (npm, pnpm or yarn: Next.js, React, Node), upgrades them to the
 lowest safe version, runs your tests, rescans to confirm each fix, and opens **one** GitHub
 pull request with everything that is confirmed. Nothing counts as fixed without a clean
@@ -289,6 +289,16 @@ A summary table lists each project's findings (or fixes and PR link). If one pro
 fails, the rest still run; the exit code is 2 if any failed, else 1 if findings remain.
 Details: [Many projects at once](https://ayushsingh012.github.io/PatchLoop/guides/many-projects/).
 
+## pip projects (requirements.txt)
+
+A folder with `requirements.txt` (and no uv.lock / poetry.lock) works too. PatchLoop asks
+uv what a fresh `pip install -r requirements.txt` would get, dependencies of dependencies
+included, scans that, and fixes by editing the requirement lines in their own style
+(`requests==2.31.0` → `requests==2.33.0`). A vulnerable package no file lists gets a
+`name>=version` line under a comment. `-r` / `-c` includes and pip-tools compiled files
+are handled; tests run in a fresh virtualenv with `python -m pytest -q` when pytest is in
+the requirements. Details: [pip projects](https://ayushsingh012.github.io/PatchLoop/guides/pip/).
+
 ## Poetry projects
 
 Poetry projects get the same exact versions as uv projects, not the newest version the
@@ -387,8 +397,8 @@ the CLI writes to `--json`. Nothing is printed.
 
 - macOS and Linux. Windows is not supported.
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
-- Projects need a lockfile: uv.lock, poetry.lock, package-lock.json, pnpm-lock.yaml or
-  yarn.lock. A plain `requirements.txt` is not supported yet.
+- Python projects need uv.lock, poetry.lock or requirements.txt (a `setup.py`-only project
+  is not supported); JavaScript projects need package-lock.json, pnpm-lock.yaml or yarn.lock.
 - Advisories come from public databases (OSV), and fix versions are looked up on the
   public pypi.org and registry.npmjs.org (falling back to the advisory's fixed versions
   when that fails). Public packages served through a private mirror work; packages that

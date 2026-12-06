@@ -91,8 +91,14 @@ def detect_project(path: Path, base_branch: str = "main") -> Project:
     root = path.resolve()
     pyproject_path = root / "pyproject.toml"
     python_lock = (root / "uv.lock").is_file() or (root / "poetry.lock").is_file()
+    requirements = root / "requirements.txt"
     if not pyproject_path.is_file() or not python_lock:
-        js = _detect_js(root)
+        try:
+            js = _detect_js(root)
+        except DetectError:
+            if not requirements.is_file():
+                raise
+            js = None  # package.json without a lockfile: the Python side is the project
         if js is not None:
             return Project(
                 root=root,
@@ -102,8 +108,16 @@ def detect_project(path: Path, base_branch: str = "main") -> Project:
                 base_branch=base_branch,
                 members=js[2],
             )
+    if not python_lock and requirements.is_file():
+        return Project(
+            root=root,
+            manager="pip",
+            lockfile=requirements,
+            commit_sha=_commit_sha(root),
+            base_branch=base_branch,
+        )
     if not pyproject_path.is_file():
-        raise _not_a_project(root, "no pyproject.toml or package.json")
+        raise _not_a_project(root, "no pyproject.toml, requirements.txt or package.json")
     pyproject = _read_toml(pyproject_path)
 
     uv_lock = root / "uv.lock"
@@ -120,7 +134,8 @@ def detect_project(path: Path, base_branch: str = "main") -> Project:
         if enclosing_workspace(root) is not None:
             raise _not_a_project(root, "")
         raise DetectError(
-            f"no uv.lock or poetry.lock in {root}; run `uv lock` or `poetry lock` first"
+            f"no uv.lock, poetry.lock or requirements.txt in {root}; "
+            "run `uv lock` or `poetry lock` first"
         )
 
     return Project(

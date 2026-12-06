@@ -12,6 +12,7 @@ from patchloop.fixers.base import LockError
 from patchloop.git_ops import GitError
 from patchloop.github import GitHubError
 from patchloop.images import ImageScanError
+from patchloop.pipreqs import ResolveError
 from patchloop.runner import FixError
 from patchloop.sources.base import SourceError
 from patchloop.sources.imports import ImportFileError
@@ -73,7 +74,7 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     ),
     (
         DetectError,
-        "no uv.lock or poetry.lock",
+        "no uv.lock",
         "create and commit a lockfile first: `uv lock` or `poetry lock`",
     ),
     (
@@ -87,6 +88,12 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
         ImportFileError,
         "",
         "pass a Trivy (`--format json`) or Wiz (`--json-output-file`) JSON report",
+    ),
+    (
+        ResolveError,
+        "",
+        "run `uv pip compile requirements.txt` to see the full error; a version conflict "
+        "or a private index (set UV_INDEX_URL) are the usual causes",
     ),
     (
         SourceError,
@@ -113,7 +120,7 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     ),
     (
         WorktreeError,
-        "has no pyproject.toml on",
+        "has no pyproject.toml,",
         "commit pyproject.toml and the lockfile to the base branch first",
     ),
     (WorktreeError, "", "run `git worktree prune` and try again"),

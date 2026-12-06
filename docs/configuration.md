@@ -20,8 +20,8 @@ osv_offline: true               # match against a local copy of the vulnerabilit
 enrich: true                    # look up KEV and EPSS (how likely exploitation is) per CVE
 
 validate:
-  install: null                 # default: uv sync --frozen / poetry sync / npm ci / …
-  test: null                    # default: uv run pytest -q / poetry run pytest -q / npm test; "none" = no tests
+  install: null                 # default: uv sync --frozen / poetry sync / uv pip install -r requirements.txt / npm ci / …
+  test: null                    # default: uv run pytest -q / poetry run pytest -q / python -m pytest -q / npm test; "none" = no tests
   timeout_minutes: 15
   retries: 1                    # re-run failing tests once before blaming an upgrade
   isolate_breakers: true        # find and drop only the upgrade that breaks tests

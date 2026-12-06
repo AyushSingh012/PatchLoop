@@ -103,6 +103,9 @@ def regen(fixture_dir: Path) -> None:
         regen_js(fixture_dir, spec["manager"], spec.get("seed") or {})
         print(f"ok   {fixture_dir.relative_to(FIXTURES)}")
         return
+    if spec["manager"] == "pip":
+        print(f"ok   {fixture_dir.relative_to(FIXTURES)} (requirements files are written by hand)")
+        return
     if spec["manager"] == "poetry":
         regen_poetry(fixture_dir, spec.get("seed") or {})
         print(f"ok   {fixture_dir.relative_to(FIXTURES)}")

@@ -85,6 +85,8 @@ def uv_patterns(pyproject: dict[str, Any]) -> tuple[list[str], list[str]] | None
 def is_project(d: Path) -> bool:
     if (d / "pyproject.toml").is_file() and any((d / f).is_file() for f in PY_LOCKFILES):
         return True
+    if (d / "requirements.txt").is_file():
+        return True
     return (d / "package.json").is_file() and any((d / f).is_file() for f in JS_LOCKFILES)
 
 

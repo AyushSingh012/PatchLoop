@@ -19,11 +19,33 @@ FIXTURES = REPO / "tests" / "fixtures"
 OUT = REPO / "tests" / "data" / "osv"
 
 
+PIP_OUT = REPO / "tests" / "data" / "pip"
+
+
+def _resolve_pip(fixture_dir: Path) -> Path:
+    """pip projects have no lockfile: save what `uv pip compile` resolves, and scan that."""
+    sys.path.insert(0, str(REPO / "src"))
+    from patchloop import pipreqs
+
+    resolved = pipreqs.resolve(fixture_dir, pipreqs.files(fixture_dir))
+    PIP_OUT.mkdir(parents=True, exist_ok=True)
+    out = PIP_OUT / f"{fixture_dir.name}.txt"
+    out.write_text(resolved.text, "utf-8")
+    return out
+
+
 def capture(fixture_dir: Path) -> None:
     names = ("uv.lock", "poetry.lock", "pnpm-lock.yaml", "yarn.lock", "package-lock.json")
-    lock = next(fixture_dir / n for n in names if (fixture_dir / n).is_file())
+    if (fixture_dir / "requirements.txt").is_file() and not any(
+        (fixture_dir / n).is_file() for n in names
+    ):
+        lock = fixture_dir / "requirements.txt"
+        target = f"requirements.txt:{_resolve_pip(fixture_dir)}"
+    else:
+        lock = next(fixture_dir / n for n in names if (fixture_dir / n).is_file())
+        target = str(lock)
     result = subprocess.run(
-        ["osv-scanner", "scan", "source", "-L", str(lock), "--format", "json"],
+        ["osv-scanner", "scan", "source", "-L", target, "--format", "json"],
         capture_output=True,
         text=True,
         check=False,

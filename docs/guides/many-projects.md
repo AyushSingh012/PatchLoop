@@ -69,8 +69,8 @@ matches a project folder with that name anywhere.
 
 ## What counts as a project
 
-A folder with `pyproject.toml` and `uv.lock` / `poetry.lock`, or `package.json` and a
-lockfile. PatchLoop looks up to four folders deep and never inside `node_modules`,
+A folder with `pyproject.toml` and `uv.lock` / `poetry.lock`, a `requirements.txt`, or
+`package.json` and a lockfile. PatchLoop looks up to four folders deep and never inside `node_modules`,
 `.venv`, `.git` or build folders.
 
 Workspace members have no lockfile of their own, so they aren't separate projects: the

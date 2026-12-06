@@ -1,0 +1,11 @@
+description: A pip-tools project; the indirect urllib3 is pinned in the compiled requirements.txt. No tests.
+manager: pip
+seed: {}
+expected:
+  scan:
+    - {package: urllib3, installed: 2.2.1, advisory: CVE-2024-37891, direct: true}
+  fix:
+    exit_code: 0
+    changed_files: [requirements.txt]
+    results:
+      - {package: urllib3, status: FIXED_NOT_TESTED, method: raise-bound, min_to_version: 2.2.2}

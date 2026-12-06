@@ -62,6 +62,7 @@ nav:
   - How it works: how-it-works.md
   - Guides:
       - Run it on a schedule: guides/schedule.md
+      - pip projects (requirements.txt): guides/pip.md
       - JavaScript projects: guides/javascript.md
       - Many projects at once: guides/many-projects.md
       - Workspaces and monorepos: guides/workspaces.md

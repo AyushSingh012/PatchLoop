@@ -5,7 +5,7 @@ have known security problems, upgrades each one to the **lowest version that fix
 runs **your tests**, checks again that the problem is really gone, and opens **one pull
 request** with everything that worked.
 
-It works with **Python** (uv, Poetry) and **JavaScript** (npm, pnpm, yarn: Next.js, React,
+It works with **Python** (uv, Poetry, pip / `requirements.txt`) and **JavaScript** (npm, pnpm, yarn: Next.js, React,
 Node) projects, including monorepos.
 
 ```sh
@@ -35,7 +35,7 @@ patchloop fix         # fix it, test it, open one pull request
 
 | | |
 |---|---|
-| Python | uv and Poetry projects, uv workspaces |
+| Python | uv, Poetry and pip (`requirements.txt`, pip-tools) projects, uv workspaces |
 | JavaScript | npm, pnpm, yarn classic and yarn Berry; npm, pnpm and yarn workspaces |
 | Many projects | a whole folder of repos or projects in one command (`--all`), one PR each |
 | Container images | scan an image with Trivy or Wiz, or build it, fix, rebuild and scan again |

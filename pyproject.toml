@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ayush Kumar Singh" }]
 requires-python = ">=3.12"
-keywords = ["security", "vulnerabilities", "cve", "dependencies", "uv", "poetry", "npm", "pnpm", "yarn"]
+keywords = ["security", "vulnerabilities", "cve", "dependencies", "uv", "poetry", "pip", "requirements", "npm", "pnpm", "yarn"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",

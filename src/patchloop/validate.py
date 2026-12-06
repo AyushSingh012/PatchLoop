@@ -8,7 +8,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from patchloop import proc
+from patchloop import pipreqs, proc
 from patchloop.config import NO_TESTS, ValidateConfig
 from patchloop.fixers.poetry_fix import poetry_major
 from patchloop.js.lockfiles import is_berry, read_manifest
@@ -72,7 +72,16 @@ def install_command(
         return f"{_js_runner('yarn')} install {'--immutable' if berry else '--frozen-lockfile'}"
     if manager == "poetry":
         return "poetry sync" if poetry_major(env) >= 2 else "poetry install --sync"
+    if manager == "pip":
+        root = project_dir or Path()
+        reqs = [pipreqs.MAIN, *(p.name for p in pipreqs.dev_files(root))]
+        return "uv pip install " + " ".join(f"-r {shlex.quote(r)}" for r in reqs)
     return cfg.install_command(manager)
+
+
+def _pip_uses_pytest(project_dir: Path) -> bool:
+    paths = [*pipreqs.files(project_dir), *pipreqs.dev_files(project_dir)]
+    return "pytest" in pipreqs.names(paths)
 
 
 def _has_js_tests(project_dir: Path) -> bool:
@@ -86,6 +95,10 @@ def test_command(
     cfg: ValidateConfig, manager: Manager, project_dir: Path, workspace: bool = False
 ) -> str | None:
     """The configured test command, else the manager's default; None = no tests."""
+    if manager == "pip":
+        if cfg.test is not None:
+            return None if cfg.test.strip().lower() == NO_TESTS else cfg.test
+        return "python -m pytest -q" if _pip_uses_pytest(project_dir) else None
     if manager not in JS_MANAGERS:
         if manager == "uv" and workspace and cfg.test is None:
             return "uv run --all-packages pytest -q"
@@ -145,6 +158,17 @@ class Validator:
         self.retries = cfg.retries
         self.env = env
         self.logs_dir = logs_dir
+        self.setup_cmd: list[str] | None = None
+        if manager == "pip":
+            # A virtualenv of its own for the run; uv pip, python and pytest all use it.
+            venv = env.get("UV_PROJECT_ENVIRONMENT") or str(logs_dir.parent / "venv")
+            self.setup_cmd = ["uv", "venv", "--allow-existing", "--quiet", venv]
+            bin_dir = str(Path(venv) / "bin")
+            self.env = {
+                **env,
+                "VIRTUAL_ENV": venv,
+                "PATH": os.pathsep.join([bin_dir, env.get("PATH", os.environ.get("PATH", ""))]),
+            }
 
     @property
     def tests_enabled(self) -> bool:
@@ -180,7 +204,11 @@ class Validator:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         log = self.logs_dir / f"{label}.log"
         log.unlink(missing_ok=True)
-        ok, _ = self._exec(self.install_cmd, log)
+        ok = True
+        if self.setup_cmd is not None:
+            ok, _ = self._exec(self.setup_cmd, log)
+        if ok:
+            ok, _ = self._exec(self.install_cmd, log)
         if not ok:
             return ValidationResult(
                 ran=self.tests_enabled,

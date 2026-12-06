@@ -139,7 +139,26 @@ def load_poetry_graph(
     return graph
 
 
+def load_pip_graph(project_dir: Path) -> LockGraph:
+    """Direct packages are the ones the requirements files name; edges come from the
+    resolver's ``# via`` notes."""
+    from patchloop import pipreqs
+
+    paths = pipreqs.files(project_dir)
+    resolved = pipreqs.resolve(project_dir, paths)
+    graph = LockGraph(root=normalize_package(project_dir.name))
+    graph.direct = pipreqs.names(paths)
+    graph.direct_dev = pipreqs.names(pipreqs.dev_files(project_dir)) - graph.direct
+    for child, parents in resolved.parents.items():
+        for parent in parents:
+            graph.edges.setdefault(parent, set()).add(child)
+    graph.edges[graph.root] = graph.direct | graph.direct_dev
+    return graph
+
+
 def load_graph(project: Project) -> LockGraph:
+    if project.manager == "pip":
+        return load_pip_graph(project.root)
     if project.manager in JS_MANAGERS:
         from patchloop.js.lockfiles import load_js_graph
 
@@ -157,6 +176,10 @@ def project_lock_versions(project: Project) -> dict[str, str]:
         from patchloop.js.lockfiles import lock_versions_js
 
         return lock_versions_js(project.manager, project.lockfile)
+    if project.manager == "pip":
+        from patchloop import pipreqs
+
+        return pipreqs.resolve(project.root, pipreqs.files(project.root)).versions
     return lock_versions(project.lockfile)
 
 

@@ -73,7 +73,7 @@ class FixStatus(StrEnum):
         return self in {FixStatus.FIXED_AND_VALIDATED, FixStatus.FIXED_NOT_TESTED}
 
 
-Manager = Literal["uv", "poetry", "npm", "pnpm", "yarn"]
+Manager = Literal["uv", "poetry", "pip", "npm", "pnpm", "yarn"]
 JS_MANAGERS: frozenset[str] = frozenset({"npm", "pnpm", "yarn"})
 
 
@@ -82,7 +82,7 @@ def ecosystem_of(manager: str) -> str:
     return "npm" if manager in JS_MANAGERS else "PyPI"
 
 
-MANIFEST = {"uv": "pyproject.toml", "poetry": "pyproject.toml"} | {
+MANIFEST = {"uv": "pyproject.toml", "poetry": "pyproject.toml", "pip": "requirements.txt"} | {
     m: "package.json" for m in ("npm", "pnpm", "yarn")
 }
 UpgradeMethod = Literal[
