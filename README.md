@@ -276,11 +276,18 @@ and refreshed only when it changes.
   blocked instead of forced. pnpm and yarn force it as usual.
 - Running it on a member folder says which workspace root to use instead.
 
-**Repos with separate projects** (say `backend/` with uv.lock and `web/` with
-package-lock.json) are fixed one folder at a time: `patchloop fix backend`, then
-`patchloop fix web`. Each folder gets its own branch (`patchloop/security-fixes-backend`)
-and its own PR, titled with the folder. Run at the repo root, PatchLoop lists the folders it
-found.
+**Several projects at once** (a folder of repos, or a repo with `backend/` and `web/`):
+
+```sh
+patchloop scan                          # in a folder that isn't a project: scans every one
+patchloop scan backend web              # just these folders
+patchloop fix --all --no-push           # fix every project, local branches only
+patchloop fix --all --skip legacy       # all but some; one branch and PR per project
+```
+
+A summary table lists each project's findings (or fixes and PR link). If one project
+fails, the rest still run; the exit code is 2 if any failed, else 1 if findings remain.
+Details: [Many projects at once](https://ayushsingh012.github.io/PatchLoop/guides/many-projects/).
 
 ## Poetry projects
 

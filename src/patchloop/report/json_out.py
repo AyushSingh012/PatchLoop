@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from patchloop.scanner import ScanResult
 
 
 def write_scan_json(result: ScanResult, path: Path) -> None:
-    payload = {
+    path.write_text(json.dumps(scan_payload(result), indent=2) + "\n", encoding="utf-8")
+
+
+def scan_payload(result: ScanResult) -> dict[str, Any]:
+    return {
         "run_id": result.run_id,
         "project": result.project.root.name,
         "manager": result.project.manager,
@@ -23,4 +28,3 @@ def write_scan_json(result: ScanResult, path: Path) -> None:
         "expired_ignore_rules": [r.id for r in result.expired_rules],
         "warnings": result.warnings,
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

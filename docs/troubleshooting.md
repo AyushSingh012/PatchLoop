@@ -36,8 +36,9 @@ common cases:
 ## Finding the project
 
 ??? question "no pyproject.toml or package.json … it holds separate projects: backend, web"
-    You ran it at the root of a repo that holds several projects. Run it once per folder:
-    `patchloop fix backend`. See [Workspaces and monorepos](guides/workspaces.md).
+    You ran `fix` on a folder that holds several projects. Use `patchloop fix --all` to fix
+    them all (one PR each), or name one: `patchloop fix backend`. See
+    [Many projects at once](guides/many-projects.md).
 
 ??? question "… is a member of the workspace at …"
     Run it on the workspace root instead. One run there fixes every member.

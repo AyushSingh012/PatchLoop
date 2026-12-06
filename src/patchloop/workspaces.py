@@ -88,8 +88,10 @@ def is_project(d: Path) -> bool:
     return (d / "package.json").is_file() and any((d / f).is_file() for f in JS_LOCKFILES)
 
 
-def find_projects(root: Path, max_depth: int = 3) -> list[str]:
-    """Folders under ``root`` (relative) that hold a project with its lockfile."""
+def find_projects(root: Path, max_depth: int = 4) -> list[str]:
+    """Folders under ``root`` (relative, not ``root`` itself) that hold a project with its
+    lockfile. Projects inside projects count too (a repo with one at its root and more in
+    client/ and server/); workspace members have no lockfile of their own, so they don't."""
     out: list[str] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -100,11 +102,10 @@ def find_projects(root: Path, max_depth: int = 3) -> list[str]:
         except OSError:
             return
         for c in children:
-            if c.name in SKIP_DIRS or c.name.startswith("."):
+            if c.name in SKIP_DIRS or c.name.startswith(".") or c.is_symlink():
                 continue
             if is_project(c):
                 out.append(c.relative_to(root).as_posix())
-                continue  # a workspace's members are part of it
             walk(c, depth + 1)
 
     walk(root, 1)

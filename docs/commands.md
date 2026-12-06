@@ -14,6 +14,9 @@ work on a project in another folder, put its path after the command; see
 | Fix everything and open a pull request | `patchloop fix` | A branch + PR on GitHub |
 | Run it automatically every week | `patchloop schedule` | Writes one workflow file |
 | Fix a project inside a subfolder | `patchloop fix backend` | A branch + PR for that folder |
+| Scan **every** project in a folder of repos | `patchloop scan` (in that folder) | No |
+| Fix every project in a folder | `patchloop fix --all` | A branch + PR per project |
+| Fix all but some | `patchloop fix --all --skip legacy` | A branch + PR per project |
 | Also check a container image | `patchloop scan --image myapp:latest` | No |
 | Build my Docker image and check it too | `patchloop fix --build` | A branch + PR |
 | Save a report for CI or code scanning | `patchloop scan --json report.json --sarif report.sarif` | Writes the files |
@@ -51,10 +54,13 @@ my-repo/
 | `patchloop scan apps/web` | a deeper folder, `apps/web/` |
 | `patchloop scan ../other-repo` | a project somewhere else on your disk |
 
+You can name several folders at once (`patchloop scan server client`), or use `--all` for
+every project inside a folder; see [Many projects at once](guides/many-projects.md).
+
 Each folder gets its own branch (`patchloop/security-fixes-server`) and its own pull
 request. A project is a folder with `pyproject.toml` + `uv.lock` / `poetry.lock`, or
-`package.json` + a lockfile. Run PatchLoop on a folder that holds several projects and it
-lists them. Workspaces (one lockfile shared by several packages) are different: run
+`package.json` + a lockfile. `scan` on a folder that holds several projects scans them all;
+`fix` asks for `--all` first. Workspaces (one lockfile shared by several packages) are different: run
 PatchLoop once on the workspace root; see [Workspaces and monorepos](guides/workspaces.md).
 
 ## Looking at the result of `--no-push`

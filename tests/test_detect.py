@@ -111,5 +111,5 @@ def test_repo_of_separate_projects_lists_them(tmp_path: Path) -> None:
     _json(tmp_path / "web" / "package.json", {"name": "web"})
     (tmp_path / "web" / "package-lock.json").write_text("{}", encoding="utf-8")
     _json(tmp_path / "web" / "node_modules" / "x" / "package.json", {"name": "x"})
-    with pytest.raises(DetectError, match=r"separate projects: backend, web\. Run PatchLoop"):
+    with pytest.raises(DetectError, match=r"separate projects: backend, web\. Name one.*--all"):
         detect_project(tmp_path)

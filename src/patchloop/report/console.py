@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 
 from rich.console import Console
 from rich.table import Table
 
-from patchloop.models import Finding, FixStatus, Severity
+from patchloop.models import ExitCode, Finding, FixStatus, Severity
 from patchloop.runner import FixOutcome
 from patchloop.scanner import ScanResult
 from patchloop.versions import is_major_upgrade
@@ -241,3 +242,116 @@ def render_publish(outcome: FixOutcome, console: Console) -> None:
         console.print(f"[yellow]{outcome.pr_note}[/yellow]")
     for warning in outcome.warnings:
         console.print(f"[yellow]Warning: {warning}[/yellow]")
+
+
+# --- several projects in one run ---------------------------------------------------------
+
+
+@dataclass
+class ScanRow:
+    label: str
+    result: ScanResult | None = None
+    error: str = ""
+
+    @property
+    def exit_code(self) -> int:
+        if self.error:
+            return ExitCode.ERROR
+        return ExitCode.FINDINGS_REMAIN if self.result and self.result.shown else ExitCode.OK
+
+
+@dataclass
+class FixRow:
+    label: str
+    outcome: FixOutcome | None = None
+    error: str = ""
+
+    @property
+    def exit_code(self) -> int:
+        if self.error or self.outcome is None:
+            return ExitCode.ERROR
+        return int(self.outcome.exit_code)
+
+
+def overall_exit_code(codes: list[int]) -> int:
+    """2 if any project failed, else 1 if findings remain anywhere, else 0."""
+    for code in (ExitCode.ERROR, ExitCode.FINDINGS_REMAIN):
+        if code in codes:
+            return int(code)
+    return int(ExitCode.OK)
+
+
+def _short(text: str, limit: int = 90) -> str:
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def render_scan_summary(rows: list[ScanRow], console: Console) -> None:
+    table = Table(title=f"{len(rows)} projects", header_style="bold", title_justify="left")
+    table.add_column("Project", overflow="fold")
+    table.add_column("Type")
+    for name in ("Findings", "Critical", "High", "Medium", "Low"):
+        table.add_column(name, justify="right")
+    table.add_column("Note", overflow="fold")
+    for row in rows:
+        if row.result is None:
+            table.add_row(row.label, "", "", "", "", "", "", f"[red]{_short(row.error)}[/red]")
+            continue
+        shown = row.result.shown
+        counts = Counter(f.severity for f in shown)
+        cells = [
+            str(counts.get(s, 0) or "")
+            for s in (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW)
+        ]
+        table.add_row(
+            row.label,
+            row.result.project.manager,
+            str(len(shown)),
+            *cells,
+            "" if shown else "[green]clean[/green]",
+        )
+    console.print(table)
+    with_findings = sum(1 for r in rows if r.result and r.result.shown)
+    errors = sum(1 for r in rows if r.error)
+    console.print(
+        f"{with_findings} with findings · {len(rows) - with_findings - errors} clean"
+        + (f" · {errors} failed" if errors else "")
+    )
+    console.print("[dim]Details for one project: patchloop scan <folder>[/dim]")
+
+
+def _fix_result(outcome: FixOutcome) -> str:
+    if outcome.dry_run or outcome.report is None:
+        return f"dry run: {len(outcome.resolvable)} upgrade(s) planned"
+    pr = outcome.pr
+    if outcome.pr_action in ("created", "updated", "unchanged") and pr is not None:
+        word = {"created": "opened", "updated": "updated", "unchanged": "already up to date"}
+        return f"PR #{pr.number} {word[outcome.pr_action]}: {pr.url}"
+    if outcome.pr_action == "local":
+        return f"local branch {outcome.branch}"
+    return _short(outcome.pr_note) or "nothing to change"
+
+
+def render_fix_summary(rows: list[FixRow], console: Console) -> None:
+    table = Table(title=f"{len(rows)} projects", header_style="bold", title_justify="left")
+    table.add_column("Project", overflow="fold")
+    table.add_column("Fixed", justify="right")
+    table.add_column("Left", justify="right")
+    table.add_column("Result", overflow="fold")
+    for row in rows:
+        if row.outcome is None:
+            table.add_row(row.label, "", "", f"[red]{_short(row.error)}[/red]")
+            continue
+        report = row.outcome.report
+        results = report.results if report else []
+        fixed = sum(1 for r in results if r.status.counts_as_fixed)
+        left = sum(
+            1 for r in results if not r.status.counts_as_fixed and r.status is not FixStatus.SKIPPED
+        )
+        table.add_row(
+            row.label,
+            str(fixed) if report else "",
+            str(left) if report else "",
+            _fix_result(row.outcome),
+        )
+    console.print(table)

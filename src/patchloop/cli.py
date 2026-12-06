@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import signal
 import sys
 from pathlib import Path
@@ -21,9 +22,18 @@ from patchloop.github import GitHubError
 from patchloop.hints import hint_for
 from patchloop.images import ImageScanError, parse_scanners
 from patchloop.models import ExitCode, Severity
-from patchloop.report.console import render_fix, render_scan
-from patchloop.report.json_out import write_scan_json
+from patchloop.report.console import (
+    FixRow,
+    ScanRow,
+    overall_exit_code,
+    render_fix,
+    render_fix_summary,
+    render_scan,
+    render_scan_summary,
+)
+from patchloop.report.json_out import scan_payload, write_scan_json
 from patchloop.report.sarif import build_sarif, remaining, write_sarif
+from patchloop.report.sarif import merge as merge_sarif
 from patchloop.runner import FixError, run_fix
 from patchloop.scanner import resolve_imports, run_scan
 from patchloop.schedule import (
@@ -36,6 +46,8 @@ from patchloop.schedule import (
     write_workflow,
 )
 from patchloop.sources.base import SourceError
+from patchloop.targets import Target, TargetError
+from patchloop.targets import select as select_targets
 from patchloop.worktree import WorktreeError
 
 app = typer.Typer(
@@ -62,6 +74,26 @@ err_console = Console(stderr=True)
 PathArg = Annotated[
     Path,
     typer.Argument(exists=True, file_okay=False, resolve_path=True, help="Project directory."),
+]
+PathsArg = Annotated[
+    list[Path] | None,
+    typer.Argument(
+        exists=True,
+        file_okay=False,
+        resolve_path=True,
+        show_default=False,
+        help="Project folder(s). Default: this folder.",
+    ),
+]
+AllOpt = Annotated[
+    bool,
+    typer.Option(
+        "--all", help="Every project found in the folder(s), including ones inside projects."
+    ),
+]
+SkipOpt = Annotated[
+    list[str] | None,
+    typer.Option("--skip", help="Leave out this project folder, e.g. legacy/app. Repeatable."),
 ]
 ImportOpt = Annotated[
     list[Path] | None,
@@ -272,6 +304,138 @@ def parse_severity_option(value: str | None) -> set[Severity] | None:
     return wanted or None
 
 
+_STOPS = (
+    ConfigError,
+    DetectError,
+    SourceError,
+    ImageScanError,
+    BuildError,
+    WorktreeError,
+    FixError,
+    LockError,
+    GitError,
+    GitHubError,
+)
+
+
+def _targets(
+    paths: list[Path] | None, all_projects: bool, skip: list[str] | None, *, expand: bool
+) -> list[Target]:
+    try:
+        targets = select_targets(
+            paths or [Path()], all_projects=all_projects, expand=expand, skip=skip
+        )
+    except TargetError as exc:
+        _fail(exc)
+    return targets
+
+
+def _project_config(path: Path, file: Path | None, min_severity: str | None) -> Config:
+    return with_min_severity(load_config(path, file), min_severity)
+
+
+def _scan_many(
+    targets: list[Target],
+    severity: str | None,
+    min_severity: str | None,
+    config: Path | None,
+    json_out: Path | None,
+    sarif_out: Path | None,
+) -> NoReturn:
+    only = parse_severity_option(severity)
+    rows: list[ScanRow] = []
+    for t in targets:
+        err_console.print(f"[dim]Scanning {t.label}…[/dim]", highlight=False)
+        try:
+            cfg = _project_config(t.path, config, min_severity)
+            result = run_scan(t.path, cfg, only, imports=resolve_imports(t.path, cfg, None))
+        except _STOPS as exc:
+            rows.append(ScanRow(t.label, error=str(exc)))
+            continue
+        rows.append(ScanRow(t.label, result))
+    render_scan_summary(rows, console)
+    if json_out is not None:
+        projects = [
+            {"project": r.label, **scan_payload(r.result)}
+            if r.result
+            else {"project": r.label, "error": r.error}
+            for r in rows
+        ]
+        json_out.write_text(json.dumps({"projects": projects}, indent=2) + "\n", "utf-8")
+        console.print(f"JSON report: {json_out}")
+    if sarif_out is not None:
+        payloads = []
+        for r in rows:
+            if r.result is not None:
+                lock = r.result.project.lockfile
+                payloads.append(build_sarif(r.result.shown, lock, lockfile_uri(lock)))
+        write_sarif(merge_sarif(payloads), sarif_out)
+        console.print(f"SARIF report: {sarif_out}")
+    raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
+
+
+def _fix_many(
+    targets: list[Target],
+    severity: str | None,
+    min_severity: str | None,
+    config: Path | None,
+    json_out: Path | None,
+    sarif_out: Path | None,
+    *,
+    dry_run: bool,
+    no_push: bool,
+    keep_worktree: bool,
+) -> NoReturn:
+    only = parse_severity_option(severity)
+    rows: list[FixRow] = []
+    for i, t in enumerate(targets, 1):
+        console.rule(f"{t.label}  ({i}/{len(targets)})")
+        try:
+            cfg = _project_config(t.path, config, min_severity)
+            outcome = run_fix(
+                t.path, cfg, only, dry_run=dry_run, push_pr=not no_push,
+                keep_worktree=keep_worktree, imports=resolve_imports(t.path, cfg, None),
+            )  # fmt: skip
+        except _STOPS as exc:
+            err_console.print(f"[red]Error:[/red] {exc}", highlight=False)
+            hint = hint_for(exc)
+            if hint:
+                err_console.print(f"[yellow]Fix:[/yellow] {hint}", highlight=False)
+            rows.append(FixRow(t.label, error=str(exc)))
+            continue
+        render_fix(outcome, console)
+        rows.append(FixRow(t.label, outcome))
+    console.rule("Summary")
+    render_fix_summary(rows, console)
+    if json_out is not None:
+        projects = [
+            {
+                "project": r.label,
+                "report": json.loads(r.outcome.report.model_dump_json())
+                if r.outcome and r.outcome.report
+                else None,
+                "error": r.error or None,
+            }
+            for r in rows
+        ]
+        json_out.write_text(json.dumps({"projects": projects}, indent=2) + "\n", "utf-8")
+        console.print(f"JSON report: {json_out}")
+    if sarif_out is not None:
+        payloads = []
+        for r in rows:
+            report = r.outcome.report if r.outcome else None
+            if r.outcome is None or report is None or r.outcome.scan is None:
+                continue
+            every = {f.key: f for f in [*report.findings_after, *report.findings_before]}
+            still_open = remaining(list(every.values()), report.results)
+            lock = r.outcome.scan.project.lockfile
+            statuses = {x.finding_key: x for x in report.results}
+            payloads.append(build_sarif(still_open, lock, lockfile_uri(lock), statuses))
+        write_sarif(merge_sarif(payloads), sarif_out)
+        console.print(f"SARIF report: {sarif_out}")
+    raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
+
+
 @app.command(
     "scan",
     epilog=(
@@ -280,11 +444,15 @@ def parse_severity_option(value: str | None) -> set[Severity] | None:
         "  patchloop scan --min-severity LOW    every finding\n\n"
         "  patchloop scan apps/web --json r.json\n\n"
         "  patchloop scan --image myapp:latest  also scan a container image\n\n"
+        "  patchloop scan                       in a folder of repos: every project in it\n\n"
+        "  patchloop scan server client         just these project folders\n\n"
         "Exit code: 0 nothing found, 1 findings, 2 error."
     ),
 )
 def scan_cmd(
-    path: PathArg = Path(),
+    paths: PathsArg = None,
+    all_projects: AllOpt = False,
+    skip: SkipOpt = None,
     imports: ImportOpt = None,
     image: ImageOpt = None,
     scanner: ScannerOpt = None,
@@ -299,6 +467,12 @@ def scan_cmd(
     sarif_out: Annotated[Path | None, typer.Option("--sarif", help="Write a SARIF report.")] = None,
 ) -> None:
     """Show which dependencies are vulnerable. Changes nothing."""
+    targets = _targets(paths, all_projects, skip, expand=True)
+    if len(targets) > 1:
+        if imports or image or build or dockerfile or build_arg:
+            _fail("--import, --image and --build work on one project at a time")
+        _scan_many(targets, severity, min_severity, config, json_out, sarif_out)
+    path = targets[0].path
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
         image,
@@ -334,12 +508,16 @@ def scan_cmd(
         "  patchloop fix --no-push   upgrade, test, rescan; commit to a local branch only\n\n"
         "  patchloop fix             the same, then open or update the pull request\n\n"
         "  patchloop fix backend     a project in a subfolder (each folder gets its own PR)\n\n"
+        "  patchloop fix --all       every project in the folder, one PR each\n\n"
+        "  patchloop fix --all --skip legacy   all but some\n\n"
         "Your own checkout is never touched: the work happens in a temporary copy. "
         "Exit code: 0 nothing left to fix, 1 findings remain, 2 error."
     ),
 )
 def fix_cmd(
-    path: PathArg = Path(),
+    paths: PathsArg = None,
+    all_projects: AllOpt = False,
+    skip: SkipOpt = None,
     imports: ImportOpt = None,
     image: ImageOpt = None,
     scanner: ScannerOpt = None,
@@ -368,6 +546,15 @@ def fix_cmd(
     ] = None,
 ) -> None:
     """Upgrade vulnerable dependencies, run your tests, rescan, and open one PR."""
+    targets = _targets(paths, all_projects, skip, expand=False)
+    if len(targets) > 1:
+        if imports or image or build or dockerfile or build_arg:
+            _fail("--import, --image and --build work on one project at a time")
+        _fix_many(
+            targets, severity, min_severity, config, json_out, sarif_out,
+            dry_run=dry_run, no_push=no_push, keep_worktree=keep_worktree,
+        )  # fmt: skip
+    path = targets[0].path
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
         image,

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Many projects in one command**: `patchloop scan` on a folder of repos scans every
+  project in it and prints a summary table; `patchloop fix --all` fixes them all (one PR
+  each, one failure doesn't stop the rest); name several folders (`patchloop scan a b`) or
+  leave some out (`--skip legacy`). Projects inside projects (a root app plus `client/` and
+  `server/`) are found too.
 - **Documentation site**: https://ayushsingh012.github.io/PatchLoop/, starting with
   "Which command do I run?". The command reference there is generated from the CLI.
 - `patchloop --help` starts with a "What do you want to do?" list, and each command's help

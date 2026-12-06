@@ -11,16 +11,17 @@ my-repo/
 └── web/        package.json + package-lock.json
 ```
 
-Each folder has its **own lockfile**. Run PatchLoop once per folder:
+Each folder has its **own lockfile**. Fix one folder, a few, or all of them:
 
 ```sh
-patchloop fix backend
-patchloop fix web
+patchloop fix backend            # one
+patchloop fix backend web        # these two
+patchloop fix --all              # every project in the repo
 ```
 
 Each folder gets its own branch (`patchloop/security-fixes-backend`) and its own PR, titled
-with the folder name. If you run PatchLoop at the repo root by mistake, it lists the
-project folders it found.
+with the folder name. `patchloop scan` at the repo root scans them all. See
+[Many projects at once](many-projects.md).
 
 To schedule them, run `patchloop schedule backend` and `patchloop schedule web`: one
 workflow file each.

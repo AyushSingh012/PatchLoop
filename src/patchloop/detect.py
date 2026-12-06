@@ -61,7 +61,7 @@ def _not_a_project(root: Path, what: str) -> DetectError:
         listed = ", ".join(below[:10]) + (f" and {len(below) - 10} more" if len(below) > 10 else "")
         return DetectError(
             f"{what} in {root}; it holds separate projects: {listed}. "
-            "Run PatchLoop on each folder (each gets its own PR)"
+            "Name one (each gets its own PR), or use --all for every one"
         )
     return DetectError(f"{what} in {root}")
 

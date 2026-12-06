@@ -58,7 +58,8 @@ _HINTS: list[tuple[type[Exception], str, str]] = [
     (
         DetectError,
         "separate projects",
-        "run it once per folder, e.g. `patchloop fix backend`; each folder gets its own PR branch",
+        "`patchloop fix --all` fixes every project (one PR each), or name one: "
+        "`patchloop fix backend`",
     ),
     (
         DetectError,

@@ -129,6 +129,11 @@ def build_sarif(
     }
 
 
+def merge(payloads: list[dict[str, Any]]) -> dict[str, Any]:
+    """One SARIF file holding the runs of several projects."""
+    return {"$schema": SCHEMA, "version": "2.1.0", "runs": [r for p in payloads for r in p["runs"]]}
+
+
 def remaining(findings: list[Finding], results: list[FixResult]) -> list[Finding]:
     """After a fix run: the findings still open (not fixed, not skipped)."""
     open_keys = {

@@ -63,6 +63,7 @@ nav:
   - Guides:
       - Run it on a schedule: guides/schedule.md
       - JavaScript projects: guides/javascript.md
+      - Many projects at once: guides/many-projects.md
       - Workspaces and monorepos: guides/workspaces.md
       - Container images: guides/images.md
       - Use it from Python: guides/python-api.md

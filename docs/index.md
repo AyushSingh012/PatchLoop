@@ -37,7 +37,7 @@ patchloop fix         # fix it, test it, open one pull request
 |---|---|
 | Python | uv and Poetry projects, uv workspaces |
 | JavaScript | npm, pnpm, yarn classic and yarn Berry; npm, pnpm and yarn workspaces |
-| Monorepos | one run per project folder, one PR each |
+| Many projects | a whole folder of repos or projects in one command (`--all`), one PR each |
 | Container images | scan an image with Trivy or Wiz, or build it, fix, rebuild and scan again |
 | Schedules | `patchloop schedule` sets up a weekly (or daily) run on GitHub |
 | Reports | console table, JSON, and SARIF for GitHub code scanning |
