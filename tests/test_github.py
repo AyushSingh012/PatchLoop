@@ -104,3 +104,19 @@ def test_missing_login_is_explained(gh: FakeGh) -> None:
     gh.answers[("auth", "token")] = ProcResult(1, "", "no oauth token found for nobody\n")
     with pytest.raises(GitHubError, match=r"gh has no login for nobody.*gh auth login"):
         GhCli("o/r", user="nobody")
+
+
+def test_workflow_token_skips_the_viewer_permission_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In GitHub Actions the token is a bot: GitHub reports no viewer permission for it."""
+    def fake_run(cmd: list[str], **_: object) -> ProcResult:
+        return ProcResult(0, '{"viewerPermission": ""}', "")
+
+    monkeypatch.setattr(proc, "run", fake_run)
+    cli = GhCli("someone/repo")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    cli.check_access()  # no error
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    with pytest.raises(GitHubError, match="cannot push"):
+        cli.check_access()

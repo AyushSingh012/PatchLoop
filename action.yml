@@ -21,7 +21,9 @@ inputs:
     description: Extra arguments for patchloop, e.g. "--sarif patchloop.sarif".
     default: ""
   version:
-    description: PatchLoop version from PyPI (default the newest).
+    description: >-
+      PatchLoop version from PyPI. Default: the code of this action's own release, so the
+      action and the tool always match.
     default: ""
   osv-scanner-version:
     description: osv-scanner release to install.
@@ -44,7 +46,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v5
+    - uses: astral-sh/setup-uv@v10.4.2
 
     - name: Install PatchLoop and osv-scanner
       shell: bash
@@ -54,7 +56,7 @@ runs:
         PROJECT: ${{ inputs.path }}
       run: |
         set -euo pipefail
-        spec="patchloop"
+        spec="$GITHUB_ACTION_PATH"
         if [ -n "$PATCHLOOP_VERSION" ]; then spec="patchloop==$PATCHLOOP_VERSION"; fi
         bin="$(uv tool dir --bin)"
         mkdir -p "$bin"

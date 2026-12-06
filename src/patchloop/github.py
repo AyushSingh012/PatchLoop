@@ -82,6 +82,8 @@ class GhCli:
             f"cannot open {self.slug} on GitHub",
         )
         permission = json.loads(out).get("viewerPermission", "")
+        if not permission and not self.user and os.environ.get("GITHUB_ACTIONS") == "true":
+            return  # a workflow token has no "viewer"; the workflow's permissions decide
         if permission not in _CAN_PUSH:
             who = self.user or "the active gh account"
             raise GitHubError(
