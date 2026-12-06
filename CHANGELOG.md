@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **GitHub Action** (`uses: AyushSingh012/PatchLoop@v0`): run PatchLoop from a workflow,
+  for example every Monday, and get one PR.
+
 ## 0.2.0 (2026-12-05)
 
 First release on PyPI: `pipx install patchloop`.

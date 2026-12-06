@@ -285,6 +285,56 @@ Poetry 1.x and 2.x both work.
 Poetry rejects any version that declares `python <4` when the project's range is open-ended
 (`>=3.12`), so bound it (`>=3.12,<4` or `^3.12`), as most Poetry projects already do.
 
+## Run it on a schedule (GitHub Action)
+
+Add `.github/workflows/patchloop.yml` to your repo. GitHub then runs PatchLoop on your
+schedule, and it opens one PR (or updates the open one):
+
+```yaml
+name: PatchLoop
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # every Monday 06:00 UTC; pick any schedule
+  workflow_dispatch:       # adds a "Run workflow" button
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: AyushSingh012/PatchLoop@v0
+```
+
+One-time repo setting: **Settings → Actions → General → Workflow permissions → "Allow
+GitHub Actions to create and approve pull requests"**. Without it GitHub refuses the PR.
+
+Inputs (all optional):
+
+| Input | Default | What it does |
+|---|---|---|
+| `command` | `fix` | `fix` opens or updates the PR; `scan` only reports |
+| `path` | `.` | the project folder (for a repo with several projects, one job each) |
+| `min-severity` | from patchloop.yml, else `HIGH` | `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` |
+| `args` | | extra arguments, e.g. `--sarif patchloop.sarif` |
+| `version` | newest | PatchLoop version from PyPI |
+| `token` | `GITHUB_TOKEN` | see below |
+| `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
+
+The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when the project needs
+them; uv, Node and git are already on GitHub's runners. Your tests run as usual
+(`validation.test` in patchloop.yml sets the command).
+
+PRs opened with the default `GITHUB_TOKEN` don't start your other workflows (GitHub's
+rule), so CI won't run on the PR by itself. To get CI on it, pass a personal access token
+or a GitHub App token with `contents` and `pull-requests` write access:
+`token: ${{ secrets.PATCHLOOP_TOKEN }}`.
+
 ## Output files
 
 `scan` and `fix` take `--json FILE` and `--sarif FILE`. The SARIF file (2.1.0) points each
@@ -319,8 +369,8 @@ the CLI writes to `--json`. Nothing is printed.
   when that fails). Public packages served through a private mirror work; packages that
   exist only in a private registry have no public advisories, so they are not checked.
 - Poetry has no workspaces, so a Poetry monorepo is fixed one project folder at a time.
-- GitHub only. There is no built-in schedule: run it from a scheduled CI job or cron
-  (re-runs update the one open PR instead of opening another).
+- GitHub only. Scheduling comes from GitHub Actions (above) or cron; re-runs update the
+  one open PR instead of opening another.
 
 ## Releasing
 
