@@ -1,0 +1,86 @@
+# Getting started
+
+This takes about 10 minutes the first time.
+
+## 1. Install PatchLoop
+
+You need Python 3.12 or newer.
+
+```sh
+pipx install patchloop          # or: uv tool install patchloop
+patchloop --version
+```
+
+Upgrade later with `pipx upgrade patchloop`.
+
+## 2. Install the tools it uses
+
+PatchLoop drives a few common tools. Install the ones you need (macOS commands shown; on
+Linux use your package manager or the linked pages):
+
+| Tool | Needed for | Install |
+|---|---|---|
+| `osv-scanner` v2 | finding vulnerabilities (always) | `brew install osv-scanner` |
+| `git` | `fix` | `xcode-select --install` or `brew install git` |
+| `gh`, logged in | opening the pull request | `brew install gh`, then `gh auth login` |
+| `uv` | uv projects | `brew install uv` |
+| `poetry` | Poetry projects | `pipx install poetry` |
+| `node` + npm / pnpm | JavaScript projects (yarn comes through Node's `corepack`) | `brew install node` |
+| `trivy`, `wizcli`, `docker` | only for [container images](guides/images.md) | see that page |
+
+Then check:
+
+```sh
+patchloop doctor
+```
+
+Anything missing is listed with the command that installs it.
+
+!!! note "Windows"
+    Windows is not supported yet. Run PatchLoop inside
+    [WSL](https://learn.microsoft.com/windows/wsl/install), which works like Linux.
+
+## 3. Look before you fix
+
+Go to your project folder: the one with `pyproject.toml` and `uv.lock` / `poetry.lock`,
+or `package.json` and its lockfile.
+
+```sh
+cd my-project
+patchloop scan
+```
+
+You get a table of vulnerable packages. By default it shows the **HIGH** and **CRITICAL**
+ones (plus a few always-important ones; see [How it works](how-it-works.md#which-vulnerabilities-get-fixed)).
+Add `--min-severity LOW` to see everything.
+
+!!! info "The first scan is slower"
+    The first run downloads the vulnerability database: about 36 MB for Python and about
+    213 MB for JavaScript. After that it only downloads changes.
+
+## 4. Preview, then try it locally
+
+```sh
+patchloop fix --dry-run      # the planned upgrades; nothing changes
+patchloop fix --no-push      # do it all, but only commit to a local branch
+git log -p patchloop/security-fixes
+```
+
+`--no-push` runs the whole loop (upgrade, your tests, rescan) in a temporary copy, then
+commits the result to the local branch `patchloop/security-fixes`. Nothing is pushed.
+
+## 5. Open the pull request
+
+```sh
+patchloop fix
+```
+
+The PR lists every finding: fixed and tested, fixed but not tested (if the project has no
+tests), and not fixed with the reason. Run it again later and it updates the same PR.
+
+## Next steps
+
+- Have it run every week: [Run it on a schedule](guides/schedule.md)
+- Several projects in one repo: [Workspaces and monorepos](guides/workspaces.md)
+- Change the defaults (severity, tests, branch name…): [Settings](configuration.md)
+- Something went wrong: [Troubleshooting](troubleshooting.md)

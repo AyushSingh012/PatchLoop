@@ -40,7 +40,19 @@ from patchloop.worktree import WorktreeError
 
 app = typer.Typer(
     name="patchloop",
-    help="Scan a Python project for vulnerable dependencies, fix them, test, rescan, open one PR.",
+    help="Fix vulnerable dependencies in Python and JavaScript projects: upgrade, test, "
+    "rescan, and open one pull request.",
+    epilog=(
+        "What do you want to do?\n\n"
+        "  Check my setup ............. patchloop doctor\n\n"
+        "  See what is vulnerable ..... patchloop scan\n\n"
+        "  Preview the fixes .......... patchloop fix --dry-run\n\n"
+        "  Fix on a local branch ...... patchloop fix --no-push\n\n"
+        "  Fix and open a PR .......... patchloop fix\n\n"
+        "  Run it every week on GitHub  patchloop schedule\n\n"
+        "Run `patchloop COMMAND --help` for a command's options. "
+        "Docs: https://ayushsingh012.github.io/PatchLoop/"
+    ),
     no_args_is_help=True,
     add_completion=False,
 )
@@ -125,7 +137,7 @@ def main(
         typer.Option("--version", callback=_version_callback, is_eager=True, help="Show version."),
     ] = False,
 ) -> None:
-    """PatchLoop v1."""
+    """PatchLoop: fix vulnerable dependencies, test, rescan, open one PR."""
     # A kill (SIGTERM) unwinds like Ctrl+C, so the temporary worktree is removed and a
     # running install or test command is stopped with it.
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
@@ -135,9 +147,12 @@ def _exit_on_sigterm(signum: int, frame: object) -> NoReturn:
     raise SystemExit(128 + signum)
 
 
-@app.command("doctor")
+@app.command(
+    "doctor",
+    epilog="Run this first on a new machine. Exit code 2 means a required tool is missing.",
+)
 def doctor_cmd(path: PathArg = Path(), config: ConfigOpt = None) -> None:
-    """Check the tools PatchLoop uses, and show how to install any that are missing."""
+    """Check that the tools PatchLoop needs are installed, and how to install any missing."""
     cfg = _load_config_or_exit(path, config)
     if sys.platform == "win32":
         err_console.print(
@@ -257,7 +272,17 @@ def parse_severity_option(value: str | None) -> set[Severity] | None:
     return wanted or None
 
 
-@app.command("scan")
+@app.command(
+    "scan",
+    epilog=(
+        "Examples:\n\n"
+        "  patchloop scan                       HIGH and CRITICAL findings in this folder\n\n"
+        "  patchloop scan --min-severity LOW    every finding\n\n"
+        "  patchloop scan apps/web --json r.json\n\n"
+        "  patchloop scan --image myapp:latest  also scan a container image\n\n"
+        "Exit code: 0 nothing found, 1 findings, 2 error."
+    ),
+)
 def scan_cmd(
     path: PathArg = Path(),
     imports: ImportOpt = None,
@@ -273,7 +298,7 @@ def scan_cmd(
     json_out: Annotated[Path | None, typer.Option("--json", help="Write a JSON report.")] = None,
     sarif_out: Annotated[Path | None, typer.Option("--sarif", help="Write a SARIF report.")] = None,
 ) -> None:
-    """Collect, merge and prioritize findings. Changes nothing."""
+    """Show which dependencies are vulnerable. Changes nothing."""
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
         image,
@@ -301,7 +326,18 @@ def scan_cmd(
         raise typer.Exit(ExitCode.FINDINGS_REMAIN)
 
 
-@app.command("fix")
+@app.command(
+    "fix",
+    epilog=(
+        "Examples:\n\n"
+        "  patchloop fix --dry-run   show the planned upgrades; change nothing\n\n"
+        "  patchloop fix --no-push   upgrade, test, rescan; commit to a local branch only\n\n"
+        "  patchloop fix             the same, then open or update the pull request\n\n"
+        "  patchloop fix backend     a project in a subfolder (each folder gets its own PR)\n\n"
+        "Your own checkout is never touched: the work happens in a temporary copy. "
+        "Exit code: 0 nothing left to fix, 1 findings remain, 2 error."
+    ),
+)
 def fix_cmd(
     path: PathArg = Path(),
     imports: ImportOpt = None,
@@ -331,7 +367,7 @@ def fix_cmd(
         Path | None, typer.Option("--sarif", help="Write the findings still open as SARIF.")
     ] = None,
 ) -> None:
-    """Full loop in a temporary worktree, then open or update the one PR."""
+    """Upgrade vulnerable dependencies, run your tests, rescan, and open one PR."""
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
         image,
@@ -379,7 +415,16 @@ def fix_cmd(
     raise typer.Exit(outcome.exit_code)
 
 
-@app.command("schedule")
+@app.command(
+    "schedule",
+    epilog=(
+        "Examples:\n\n"
+        "  patchloop schedule                         every Monday at 06:00 UTC\n\n"
+        "  patchloop schedule --every day --at 22:00\n\n"
+        '  patchloop schedule apps/web --cron "0 6 * * 1-5"\n\n'
+        "It only writes the workflow file; commit and push it to start the schedule."
+    ),
+)
 def schedule_cmd(
     path: PathArg = Path(),
     every: Annotated[
@@ -393,7 +438,7 @@ def schedule_cmd(
     min_severity: MinSeverityOpt = None,
     force: Annotated[bool, typer.Option("--force", help="Replace an existing workflow.")] = False,
 ) -> None:
-    """Run PatchLoop on a schedule on GitHub's servers (writes a GitHub Actions workflow)."""
+    """Run PatchLoop on a schedule on GitHub's servers (writes a workflow file)."""
     if min_severity is not None:
         try:
             Severity(min_severity.upper())

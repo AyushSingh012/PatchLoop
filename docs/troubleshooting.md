@@ -1,0 +1,82 @@
+# Troubleshooting
+
+When PatchLoop stops, its message ends with a **`Fix:`** line saying what to do. The most
+common cases:
+
+## Setup
+
+??? question "osv-scanner is not installed"
+    Install osv-scanner v2: `brew install osv-scanner` (or download it from its
+    [releases page](https://github.com/google/osv-scanner/releases)), then run
+    `patchloop doctor`.
+
+??? question "gh is not logged in / cannot push to the repo"
+    Run `gh auth login`. If your usual `gh` account can't push to this repo, set
+    `pr.gh_user` in [patchloop.yml](configuration.md) to an account that can; PatchLoop
+    uses it for its own commands without switching your active account.
+
+??? question "git has no user.name / user.email"
+    `git config user.name "Your Name"` and `git config user.email you@example.com`.
+
+??? question "I'm on Windows"
+    Windows isn't supported yet. Use [WSL](https://learn.microsoft.com/windows/wsl/install).
+
+## Finding the project
+
+??? question "no pyproject.toml or package.json … it holds separate projects: backend, web"
+    You ran it at the root of a repo that holds several projects. Run it once per folder:
+    `patchloop fix backend`. See [Workspaces and monorepos](guides/workspaces.md).
+
+??? question "… is a member of the workspace at …"
+    Run it on the workspace root instead. One run there fixes every member.
+
+??? question "no uv.lock or poetry.lock / no package-lock.json, pnpm-lock.yaml or yarn.lock"
+    PatchLoop needs a lockfile. Create it and commit it: `uv lock`, `poetry lock`,
+    `npm install`, `pnpm install` or `yarn install`. A plain `requirements.txt` isn't
+    supported yet.
+
+## During `fix`
+
+??? question "tests already fail on origin/main before any change"
+    PatchLoop runs your tests before changing anything, and won't blame upgrades for tests
+    that were already broken. Fix the tests first, set your own test command with
+    `validate.test`, or skip tests with `validate.test: none`.
+
+??? question "installing the project failed before any change"
+    Read the log path in the message. A 401 or 403 usually means a private package index
+    needs credentials, the same ones `uv sync`, `poetry install` or `npm ci` expect.
+
+??? question "osv-scanner timed out"
+    The first scan downloads the vulnerability database (about 213 MB for JavaScript). On a
+    slow connection, run it again; or set `osv_offline: false` to query osv.dev online
+    instead.
+
+??? question "files other than package.json / pyproject.toml and the lockfile changed"
+    Your install or test step wrote files into the repo. Add them to `.gitignore`.
+
+??? question "branch … holds commits PatchLoop didn't make"
+    Someone pushed their own commits to `patchloop/security-fixes`. PatchLoop never
+    overwrites other people's work. Move that work to another branch, or delete the branch
+    so PatchLoop can rebuild it.
+
+??? question "a package shows as 'still present' or 'could not move'"
+    Usually a parent package only allows the vulnerable version. The PR says which one.
+    The full resolver message is in `logs/resolver.log` inside the run folder
+    (`~/.cache/patchloop/runs/<run-id>/`).
+
+## Scheduled runs (GitHub Actions)
+
+??? question "GitHub Actions is not permitted to create or approve pull requests"
+    Turn on **Settings → Actions → General → Workflow permissions → "Allow GitHub Actions
+    to create and approve pull requests"**. See [Run it on a schedule](guides/schedule.md).
+
+??? question "My CI doesn't run on PatchLoop's PR"
+    GitHub doesn't start workflows from a PR opened with the built-in token. Pass a personal
+    access token or GitHub App token as `token:`; see
+    [Run it on a schedule](guides/schedule.md#good-to-know).
+
+## Still stuck?
+
+Each run keeps its logs and report in `~/.cache/patchloop/runs/<run-id>/` for 7 days. Open
+an issue at [github.com/AyushSingh012/PatchLoop/issues](https://github.com/AyushSingh012/PatchLoop/issues)
+with the command you ran and the error message.

@@ -1,0 +1,74 @@
+site_name: PatchLoop
+site_description: >-
+  Fix vulnerable dependencies in Python and JavaScript projects: upgrade to the lowest safe
+  version, run your tests, rescan, and open one pull request.
+site_url: https://ayushsingh012.github.io/PatchLoop/
+repo_url: https://github.com/AyushSingh012/PatchLoop
+repo_name: AyushSingh012/PatchLoop
+edit_uri: edit/main/docs/
+copyright: MIT licensed
+
+theme:
+  name: material
+  features:
+    - navigation.instant
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  icon:
+    repo: fontawesome/brands/github
+
+hooks:
+  - scripts/mkdocs_hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+nav:
+  - Home: index.md
+  - Which command do I run?: commands.md
+  - Getting started: getting-started.md
+  - How it works: how-it-works.md
+  - Guides:
+      - Run it on a schedule: guides/schedule.md
+      - JavaScript projects: guides/javascript.md
+      - Workspaces and monorepos: guides/workspaces.md
+      - Container images: guides/images.md
+      - Use it from Python: guides/python-api.md
+  - Settings (patchloop.yml): configuration.md
+  - Command reference: reference.md
+  - Troubleshooting: troubleshooting.md
+  - What leaves your machine: privacy.md
+  - Limits: limits.md
+  - Changelog: changelog.md

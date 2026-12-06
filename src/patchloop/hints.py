@@ -25,7 +25,12 @@ _CREDENTIALS = (
 
 # (error type, text in the message or "" for any, hint). First match wins.
 _HINTS: list[tuple[type[Exception], str, str]] = [
-    (ConfigError, "", "fix patchloop.yml; the README lists every key and its default"),
+    (
+        ConfigError,
+        "",
+        "fix patchloop.yml; every key and its default: "
+        "https://ayushsingh012.github.io/PatchLoop/configuration/",
+    ),
     (BuildError, "no value", "export the build arg's value first, or pass --build-arg NAME=VALUE"),
     (BuildError, "no Dockerfile", "pass --dockerfile path/to/Dockerfile (relative to the project)"),
     (BuildError, "not installed", "install Docker and start it, then run `patchloop doctor`"),

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Documentation site**: https://ayushsingh012.github.io/PatchLoop/, starting with
+  "Which command do I run?". The command reference there is generated from the CLI.
+- `patchloop --help` starts with a "What do you want to do?" list, and each command's help
+  shows examples.
+
 ## 0.3.0 (2026-12-06)
 
 - **Scheduled runs**: `patchloop schedule --every week --day mon --at 06:00` writes a GitHub

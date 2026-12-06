@@ -34,6 +34,7 @@ dependencies = [
 ]
 
 [project.urls]
+Documentation = "https://ayushsingh012.github.io/PatchLoop/"
 Repository = "https://github.com/AyushSingh012/PatchLoop"
 Issues = "https://github.com/AyushSingh012/PatchLoop/issues"
 
@@ -48,6 +49,9 @@ dev = [
     "ruff>=0.6",
     "types-jsonschema>=4.26.0.20261006",
     "types-pyyaml>=6.0",
+]
+docs = [
+    "mkdocs-material>=9.6",
 ]
 
 [build-system]

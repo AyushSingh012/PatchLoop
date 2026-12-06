@@ -22,7 +22,7 @@ from tests.conftest import fixture_dir
 @pytest.mark.parametrize(
     ("exc", "expected"),
     [
-        (ConfigError("x"), "README"),
+        (ConfigError("x"), "configuration"),
         (DetectError("no uv.lock or poetry.lock in /p"), "uv lock"),
         (SourceError("osv-scanner is not installed"), "brew install osv-scanner"),
         (ImportFileError("x"), "JSON report"),

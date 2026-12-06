@@ -6,6 +6,9 @@ lowest safe version, runs your tests, rescans to confirm each fix, and opens **o
 pull request with everything that is confirmed. Nothing counts as fixed without a clean
 rescan, and nothing counts as tested without passing tests.
 
+**Documentation: https://ayushsingh012.github.io/PatchLoop/** (start with
+[Which command do I run?](https://ayushsingh012.github.io/PatchLoop/commands/))
+
 PatchLoop was called VulnPilot up to v0.1.2.
 
 ## Install
@@ -262,7 +265,7 @@ and refreshed only when it changes.
   widened in each member that has it; the PR names the file (`packages/web/package.json`).
 - Tests: the root's `test` script when there is one; otherwise each member's own `test`
   script, run in that member's folder. uv runs `uv sync --frozen --all-packages` and
-  `uv run --all-packages pytest -q`. Set `validation.test` to use your own command.
+  `uv run --all-packages pytest -q`. Set `validate.test` to use your own command.
 - npm does not apply new `overrides` to packages under workspace members once they are
   locked, so a vulnerable package capped by its parent in an npm workspace is reported as
   blocked instead of forced. pnpm and yarn force it as usual.
