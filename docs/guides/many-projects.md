@@ -45,7 +45,6 @@ at the end shows what was fixed, what is left, and the PR (or local branch) for 
  PrepTracker              9     2  PR #12 opened: https://github.com/…/pull/12
  PrepTracker/client      11     0  PR #13 opened: https://github.com/…/pull/13
  QUIZ_api/API-2                 tests already fail on origin/main before any change …
- PrepTracker/server             dry run: 0 upgrade(s) planned
 ```
 
 If one project fails, the others still run.
