@@ -89,6 +89,7 @@ runs:
         EXTRA_ARGS: ${{ inputs.args }}
         FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
       run: |
+        set +e  # GitHub runs bash with -e; PatchLoop's exit code is handled below
         set -uo pipefail
         case "$COMMAND" in
           fix|scan) ;;
@@ -96,8 +97,10 @@ runs:
         esac
         cmd=(patchloop "$COMMAND" "$PROJECT")
         if [ -n "$MIN_SEVERITY" ]; then cmd+=(--min-severity "$MIN_SEVERITY"); fi
-        read -r -a extra <<< "$EXTRA_ARGS"
-        cmd+=("${extra[@]}")
+        if [ -n "$EXTRA_ARGS" ]; then
+          read -r -a extra <<< "$EXTRA_ARGS"
+          cmd+=("${extra[@]}")
+        fi
         "${cmd[@]}"
         code=$?
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
