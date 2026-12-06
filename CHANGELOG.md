@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-06)
 
 - **Scheduled runs**: `patchloop schedule --every week --day mon --at 06:00` writes a GitHub
   Actions workflow, so GitHub runs PatchLoop on that schedule and opens one PR.
 - **GitHub Action** (`uses: AyushSingh012/PatchLoop@v0`), which that workflow uses; it can
-  also be added to any workflow by hand.
+  also be added to any workflow by hand. It installs the PatchLoop code of its own
+  release and works with the workflow's built-in token.
+- The project's CI and release workflows use current GitHub action versions.
 
 ## 0.2.0 (2026-12-05)
 
