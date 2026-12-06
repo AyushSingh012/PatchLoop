@@ -1,17 +1,17 @@
 name: Docs
 
-# Publishes the documentation site to GitHub Pages on every change to main.
+# Publishes the documentation site to GitHub Pages when a release is tagged (v1.2.3), so the
+# site always describes the version on PyPI. Run it by hand to republish: by default it
+# builds the latest release tag; give a ref (for example main) to publish something else.
 on:
   push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "scripts/mkdocs_hooks.py"
-      - "src/patchloop/cli.py"
-      - "CHANGELOG.md"
-      - ".github/workflows/docs.yml"
+    tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag, branch or commit to publish (empty = latest release tag)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -27,6 +27,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the tags, to find the latest release
+      - name: Choose what to publish
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            REF=$GITHUB_REF_NAME  # the tag just pushed
+          elif [ -z "$REF" ]; then
+            REF=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)
+          fi
+          test -n "$REF"
+          echo "Publishing docs from $REF"
+          git checkout --quiet "$REF"
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --frozen --group docs
       - run: uv run mkdocs build --strict

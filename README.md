@@ -420,6 +420,11 @@ Trusted Publishing (no token stored). It is off until the repository variable
    variable `PUBLISH_TO_PYPI=true`.
 3. Bump `version` in `pyproject.toml`, tag `v<version>`, push the tag.
 
+The same tag publishes the docs site (`.github/workflows/docs.yml`), so the site matches the
+version on PyPI. Changes on `main` wait for the next release; CI only checks that the docs
+build. To republish by hand, run the Docs workflow (it builds the latest release tag unless
+given another ref).
+
 ## Development
 
 ```sh

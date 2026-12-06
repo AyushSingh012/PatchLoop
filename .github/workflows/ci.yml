@@ -24,6 +24,17 @@ jobs:
       - run: uv sync --frozen
       - run: make check
 
+  docs:
+    name: Docs build (published on release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --group docs
+      - run: uv run mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+
   package:
     name: Fresh install of the built package
     runs-on: ubuntu-latest
