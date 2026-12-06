@@ -110,6 +110,7 @@ def test_workflow_token_skips_the_viewer_permission_check(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """In GitHub Actions the token is a bot: GitHub reports no viewer permission for it."""
+
     def fake_run(cmd: list[str], **_: object) -> ProcResult:
         return ProcResult(0, '{"viewerPermission": ""}', "")
 
