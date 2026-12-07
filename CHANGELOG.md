@@ -9,6 +9,10 @@
 - **A second try when a fix brings in a new problem.** If the chosen version has another
   known advisory that the old version was too old to have, PatchLoop plans again with that
   one included (one extra round), instead of giving up on the PR.
+- **Fix: npm 10 undid fixes of indirect packages.** npm 10 (Node 22) applies an override
+  only when its key matches the range a parent asks for, so PatchLoop's temporary
+  `minimist@1.2.5` override was ignored and the package reported "Still present". Overrides
+  are now also keyed by those ranges (`minimist@^1.2.5`), which works on npm 10 and 11.
 
 ## 0.5.0 (2026-12-06)
 
