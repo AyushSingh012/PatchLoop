@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, windows-support]
   pull_request:
 
 permissions:
@@ -23,6 +23,41 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --frozen
       - run: make check
+
+  windows:
+    name: Windows (unit tests)
+    runs-on: windows-latest
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen
+      - run: uv run pytest -p no:cacheprovider
+
+  windows-integration:
+    name: Windows (real tools)
+    runs-on: windows-latest
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@9
+      - name: Install osv-scanner
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/osv-scanner.exe" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_windows_amd64.exe
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: uv sync --frozen
+      - run: uv run patchloop doctor
+        continue-on-error: true
+      - run: uv run pytest -p no:cacheprovider -m "integration and not github" -x -q
 
   docs:
     name: Docs build (published on release)
