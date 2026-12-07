@@ -47,6 +47,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g pnpm@9
+      - run: corepack enable yarn
+      - run: uv tool install poetry
       - name: Install osv-scanner
         shell: bash
         run: |
@@ -57,7 +59,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run patchloop doctor
         continue-on-error: true
-      - run: uv run pytest -p no:cacheprovider -m "integration and not github" -x -q
+      - run: uv run pytest -p no:cacheprovider -m "integration and not github" -rf
 
   docs:
     name: Docs build (published on release)
