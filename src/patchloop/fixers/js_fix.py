@@ -20,7 +20,7 @@ from pathlib import Path
 from patchloop import proc
 from patchloop.fixers.base import LockError, direct_parents, last_lines
 from patchloop.js import manifest, yarn
-from patchloop.js.lockfiles import is_berry, read_lock
+from patchloop.js.lockfiles import is_berry, npm_requested_ranges, read_lock
 from patchloop.lockgraph import LockGraph
 from patchloop.models import Upgrade
 from patchloop.proc import ToolNotFoundError, ToolTimeoutError
@@ -155,9 +155,21 @@ class JsFixer:
                 out[path] = manifest.with_pins(text, self.manager, direct, [], self.berry)
                 continue
             out[path] = manifest.with_pins(
-                text, self.manager, direct, overrides if root else [], self.berry
+                text,
+                self.manager,
+                direct,
+                overrides if root else [],
+                self.berry,
+                npm_ranges=self._npm_ranges(overrides) if root else None,
             )
         return out
+
+    def _npm_ranges(self, overrides: list[tuple[str, str, str]]) -> dict[str, list[str]]:
+        """Ranges parents ask for each overridden package with (npm only; see with_pins)."""
+        if self.manager != "npm" or not overrides:
+            return {}
+        lock = self._orig_lock.decode("utf-8")
+        return {name: npm_requested_ranges(lock, name, old) for name, old, _ in overrides}
 
     def _is_direct(self, u: Upgrade) -> bool:
         """The copy package.json asks for (npm can also hold older copies under parents)."""

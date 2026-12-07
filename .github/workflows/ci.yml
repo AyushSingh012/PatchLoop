@@ -59,8 +59,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run patchloop doctor
         continue-on-error: true
-      - run: uv run pytest -p no:cacheprovider -m "integration and not github" -rf --basetemp=${{ runner.temp }}/pt -k "poetry-direct-pinned or npm-transitive or berry-capped"
-      - name: Keep PatchLoop's logs when tests fail
+      - run: uv run pytest -p no:cacheprovider -m "integration and not github" -rf --basetemp=${{ runner.temp }}/pt
+      - name: Keep PatchLoop's run logs when tests fail
         if: failure()
         uses: actions/upload-artifact@v4
         with:

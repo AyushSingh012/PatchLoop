@@ -75,3 +75,36 @@ def test_unreadable_and_protocol_specs_do_not_crash() -> None:
     assert not is_range("catalog:")
     assert allows("^1.2.3-next.0", "1.3.0")  # unreadable here: left to npm, no crash
     assert raise_range(">= 1.2.3 < 1.3", "1.3.1") == ">=1.3.1 <1.4"
+
+
+def test_npm_overrides_also_key_by_the_range_parents_ask_for() -> None:
+    """npm 10 applies an override only when its key matches the parent's range."""
+    import json
+
+    from patchloop.js.lockfiles import npm_requested_ranges
+    from patchloop.js.manifest import with_pins
+
+    lock = json.dumps(
+        {
+            "packages": {
+                "": {"dependencies": {"mkdirp": "0.5.5"}},
+                "node_modules/mkdirp": {"version": "0.5.5", "dependencies": {"minimist": "^1.2.5"}},
+                "node_modules/a": {"version": "1.0.0", "dependencies": {"Minimist": "~1.2.0"}},
+                "node_modules/b": {"version": "1.0.0", "dependencies": {"minimist": "^0.2.0"}},
+                "node_modules/c": {"version": "1.0.0", "dependencies": {"minimist": "*"}},
+                "node_modules/d": {"version": "1.0.0", "dependencies": {"minimist": "file:../m"}},
+                "node_modules/minimist": {"version": "1.2.5"},
+            }
+        }
+    )
+    ranges = npm_requested_ranges(lock, "minimist", "1.2.5")
+    assert ranges == ["^1.2.5", "~1.2.0"]  # not ^0.2.0 (other copy), *, or file:
+    text = with_pins(
+        '{\n  "name": "x"\n}\n', "npm", {}, [("minimist", "1.2.5", "1.2.6")],
+        npm_ranges={"minimist": ranges},
+    )  # fmt: skip
+    assert json.loads(text)["overrides"] == {
+        "minimist@1.2.5": "1.2.6",
+        "minimist@^1.2.5": "1.2.6",
+        "minimist@~1.2.0": "1.2.6",
+    }

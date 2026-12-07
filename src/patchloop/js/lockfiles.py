@@ -17,6 +17,7 @@ from typing import Any
 
 import yaml
 
+from patchloop.js.ranges import allows, is_range
 from patchloop.lockgraph import LockGraph
 
 
@@ -73,6 +74,26 @@ def read_npm(lockfile: Path) -> JsLock:
         deps = [*(entry.get("dependencies") or {}), *(entry.get("optionalDependencies") or {})]
         lock.add(_npm_name(path, entry), str(entry["version"]), deps, from_registry)
     return lock
+
+
+def npm_requested_ranges(lock_text: str, name: str, version: str) -> list[str]:
+    """The version ranges other packages ask for ``name`` with, that ``version`` satisfies.
+
+    npm 10 matches an override key against the range a parent asks for (``^1.2.5``), not
+    against the installed version (``1.2.5``), so these are keys it will apply.
+    Wildcards (``*``) and non-registry specs (``file:``, git, aliases) are left out.
+    """
+    data = json.loads(lock_text)
+    found: set[str] = set()
+    for entry in (data.get("packages") or {}).values():
+        for section in ("dependencies", "optionalDependencies"):
+            for dep, spec in (entry.get(section) or {}).items():
+                spec = str(spec).strip()
+                if dep.lower() != name.lower() or not is_range(spec):
+                    continue
+                if re.search(r"\d", spec) and allows(spec, version):
+                    found.add(spec)
+    return sorted(found)
 
 
 def npm_top_level(lockfile: Path) -> dict[str, str]:
