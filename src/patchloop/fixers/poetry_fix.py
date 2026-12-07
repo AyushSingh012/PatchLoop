@@ -97,9 +97,9 @@ class PoetryFixer:
                 self.manifest_changes[u.package] = [("pyproject.toml", o, n) for o, n in changes]
         try:
             pins = {u.package: u.to_version for u in upgrades}
-            self.pyproject.write_text(with_pins(text, pins), encoding="utf-8")
+            self.pyproject.write_bytes(with_pins(text, pins).encode("utf-8"))
             self._lock()
-            self.pyproject.write_text(text, encoding="utf-8")
+            self.pyproject.write_bytes(text.encode("utf-8"))
             self._lock()
             locked = lock_version_sets(self.lockfile)
             for u in upgrades:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -10,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from patchloop import proc
+from patchloop.files import remove_tree
 from patchloop.proc import ProcResult
 
 # Files tools may create while installing / testing; never counted as changes.
@@ -127,7 +127,7 @@ def worktree(
         if not keep:
             removed = git(["worktree", "remove", "--force", str(dest)], repo)
             if not removed.ok:
-                shutil.rmtree(dest, ignore_errors=True)
+                remove_tree(dest)
                 git(["worktree", "prune"], repo)
 
 

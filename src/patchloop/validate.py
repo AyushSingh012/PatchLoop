@@ -147,11 +147,11 @@ class Validator:
         members: list[str] | None = None,
     ) -> None:
         self.project_dir = project_dir
-        self.install_cmd = shlex.split(
+        self.install_cmd = proc.split_command(
             install_command(cfg, manager, env, project_dir, workspace=bool(members))
         )
         self.tests = [
-            (where, shlex.split(cmd))
+            (where, proc.split_command(cmd))
             for where, cmd in test_commands(cfg, manager, project_dir, members)
         ]
         self.timeout = cfg.timeout_minutes * 60
@@ -163,7 +163,7 @@ class Validator:
             # A virtualenv of its own for the run; uv pip, python and pytest all use it.
             venv = env.get("UV_PROJECT_ENVIRONMENT") or str(logs_dir.parent / "venv")
             self.setup_cmd = ["uv", "venv", "--allow-existing", "--quiet", venv]
-            bin_dir = str(Path(venv) / "bin")
+            bin_dir = str(Path(venv) / ("Scripts" if proc.WINDOWS else "bin"))
             self.env = {
                 **env,
                 "VIRTUAL_ENV": venv,

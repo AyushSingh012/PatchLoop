@@ -136,8 +136,9 @@ class JsFixer:
 
     def _write(self, texts: dict[Path, str]) -> None:
         for path, text in texts.items():
-            if text.encode("utf-8") != (path.read_bytes() if path.is_file() else b""):
-                path.write_text(text, "utf-8")
+            data = text.encode("utf-8")
+            if data != (path.read_bytes() if path.is_file() else b""):
+                path.write_bytes(data)
 
     def _pinned(
         self,

@@ -80,7 +80,7 @@ class UvFixer:
             self.manifest_changes[u.package] = edits
         for path, text in texts.items():
             if text != self._orig[path].decode("utf-8"):
-                path.write_text(text, encoding="utf-8")
+                path.write_bytes(text.encode("utf-8"))
         try:
             self._lock(upgrades)
         except LockError:

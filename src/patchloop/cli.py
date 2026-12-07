@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import signal
 import sys
@@ -170,9 +171,21 @@ def main(
     ] = False,
 ) -> None:
     """PatchLoop: fix vulnerable dependencies, test, rescan, open one PR."""
+    _utf8_output()
     # A kill (SIGTERM) unwinds like Ctrl+C, so the temporary worktree is removed and a
     # running install or test command is stopped with it.
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
+
+
+def _utf8_output() -> None:
+    """On Windows, output piped to a file or CI log uses the ANSI code page by default,
+    which can't print symbols like "→": write UTF-8 there instead of crashing."""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        utf8 = stream.encoding.lower().replace("-", "") == "utf8"
+        if isinstance(stream, io.TextIOWrapper) and not utf8:
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _exit_on_sigterm(signum: int, frame: object) -> NoReturn:

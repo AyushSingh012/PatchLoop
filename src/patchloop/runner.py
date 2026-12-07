@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 import shlex
-import shutil
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -19,6 +18,7 @@ from patchloop.build import BuildSpec, ImageCheck, build_image, compare, remove_
 from patchloop.classify import classify, exit_code
 from patchloop.config import BuildConfig, Config
 from patchloop.detect import detect_project
+from patchloop.files import remove_tree
 from patchloop.fixers.base import LockError
 from patchloop.fixers.js_fix import JsFixer
 from patchloop.fixers.pip_fix import PipFixer
@@ -211,7 +211,7 @@ def run_fix(
             if builder is not None:
                 builder.cleanup()
             for venv in ("venv", "poetry-venvs"):  # the bulk of a run folder; logs stay
-                shutil.rmtree(run_dir / venv, ignore_errors=True)
+                remove_tree(run_dir / venv)
         if builder is not None and builder.leaked:
             outcome.warnings.append(leak_warning(builder.leaked))
         outcome.worktree_path = wt.path if keep_worktree else None

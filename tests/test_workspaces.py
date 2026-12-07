@@ -2,6 +2,8 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
+
 from patchloop.config import Config, ValidateConfig
 from patchloop.js.lockfiles import load_js_graph
 from patchloop.lockgraph import load_uv_graph
@@ -198,3 +200,21 @@ def test_yarn_classic_counts_entries_already_at_the_target(tmp_path: Path) -> No
     lock.write_text(text, encoding="utf-8")
     assert classic_pin(lock, "lodash", "4.18.1") == 1
     assert lock.read_text("utf-8") == text  # untouched
+
+
+def test_yarn_classic_keeps_crlf_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from patchloop.js import yarn
+
+    lock = tmp_path / "yarn.lock"
+    lock.write_bytes(
+        b'# yarn lockfile v1\r\n\r\nlodash@^4.17.0:\r\n  version "4.17.20"\r\n'
+        b'  resolved "https://registry.yarnpkg.com/lodash/-/lodash-4.17.20.tgz#abc"\r\n'
+    )
+    doc = {"dist": {"tarball": "https://r/lodash-4.17.21.tgz", "shasum": "def"}}
+    monkeypatch.setattr(yarn, "version_doc", lambda name, version: doc)
+    assert yarn.classic_pin(lock, "lodash", "4.17.21") == 1
+    data = lock.read_bytes()
+    assert b'version "4.17.21"' in data
+    assert data.count(b"\n") == data.count(b"\r\n")  # every line still ends in CRLF

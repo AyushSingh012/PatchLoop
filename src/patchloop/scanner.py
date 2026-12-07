@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-import shutil
+import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -14,6 +14,7 @@ from patchloop.build import BuildSpec, build_image, remove_image
 from patchloop.config import Config, IgnoreRule
 from patchloop.detect import detect_project
 from patchloop.enrich import enrich
+from patchloop.files import remove_tree
 from patchloop.images import leak_warning, scan_images
 from patchloop.lockgraph import load_graph, project_lock_versions
 from patchloop.models import Finding, Project, Severity, ecosystem_of
@@ -25,7 +26,10 @@ from patchloop.sources.osv import OsvSource
 
 
 def cache_dir() -> Path:
+    """XDG_CACHE_HOME, else %LOCALAPPDATA% on Windows, else ~/.cache."""
     base = os.environ.get("XDG_CACHE_HOME")
+    if not base and sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA")
     return (Path(base) if base else Path.home() / ".cache") / "patchloop"
 
 
@@ -55,7 +59,7 @@ def prune_runs(now: datetime | None = None) -> None:
         except ValueError:
             continue  # not a run folder PatchLoop made
         if now - started > KEEP_RUNS:
-            shutil.rmtree(run, ignore_errors=True)
+            remove_tree(run)
 
 
 @dataclass
