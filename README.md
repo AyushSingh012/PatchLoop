@@ -43,8 +43,16 @@ PatchLoop drives these tools; install any that are missing:
 | `docker` | `--build`, and multi-platform images | [Docker](https://docs.docker.com/get-docker/) |
 
 The commands above are for macOS; on Linux use your distribution's packages or the linked
-pages. Windows is not supported: run PatchLoop inside
-[WSL](https://learn.microsoft.com/windows/wsl/install).
+pages. On Windows (PowerShell):
+
+| Tool | Windows install |
+|---|---|
+| `osv-scanner` v2 | download `osv-scanner_windows_amd64.exe` from the [releases page](https://github.com/google/osv-scanner/releases), rename it `osv-scanner.exe`, put it in a folder on `PATH` |
+| `uv` | `winget install astral-sh.uv` |
+| `git` | `winget install Git.Git` |
+| `gh` | `winget install GitHub.cli`, then `gh auth login` |
+| `node` + npm | `winget install OpenJS.NodeJS.LTS` (pnpm: `corepack enable pnpm`) |
+| `poetry` | `pipx install poetry` |
 
 Then check everything at once (it shows the install command for anything missing):
 
@@ -396,7 +404,7 @@ the CLI writes to `--json`. Nothing is printed.
 
 ## Limits
 
-- macOS and Linux. Windows is not supported.
+- macOS, Linux and Windows (Windows 10 / 11, tested in CI).
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
 - Python projects need uv.lock, poetry.lock or requirements.txt (a `setup.py`-only project
   is not supported); JavaScript projects need package-lock.json, pnpm-lock.yaml or yarn.lock.

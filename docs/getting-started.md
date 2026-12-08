@@ -47,9 +47,22 @@ patchloop doctor
 
 Anything missing is listed with the command that installs it.
 
-!!! note "Windows"
-    Windows is not supported yet. Run PatchLoop inside
-    [WSL](https://learn.microsoft.com/windows/wsl/install), which works like Linux.
+### On Windows
+
+Use PowerShell. Install PatchLoop the same way (`pipx install patchloop` or
+`uv tool install patchloop`), then the tools:
+
+| Tool | Windows install |
+|---|---|
+| `osv-scanner` v2 | download `osv-scanner_windows_amd64.exe` from the [releases page](https://github.com/google/osv-scanner/releases), rename it `osv-scanner.exe`, put it in a folder on `PATH` |
+| `uv` | `winget install astral-sh.uv` |
+| `git` | `winget install Git.Git` |
+| `gh` | `winget install GitHub.cli`, then `gh auth login` |
+| `node` + npm | `winget install OpenJS.NodeJS.LTS` (pnpm: `corepack enable pnpm`) |
+| `poetry` | `pipx install poetry` |
+
+Your test commands in `patchloop.yml` can use Windows paths (`pytest tests\unit`).
+[WSL](https://learn.microsoft.com/windows/wsl/install) works too, the same as Linux.
 
 ## 3. Look before you fix
 

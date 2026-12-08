@@ -5,6 +5,7 @@ Runs real uv, osv-scanner, PyPI and pytest. Run with:  make integration
 
 import importlib.util
 import shutil
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -33,6 +34,11 @@ def _fixture_repo_module() -> ModuleType:
 
 @pytest.mark.parametrize("d", ALL_FIXTURES, ids=lambda d: d.name)
 def test_fix_matches_expected(d: Path, tmp_path: Path) -> None:
+    if d.name == "berry-capped" and sys.platform == "win32":
+        # Yarn Berry hashes a local file: package differently on Windows, so this
+        # fixture's yarn.lock (made on macOS) fails `yarn install --immutable` there
+        # before PatchLoop changes anything. Yarn's behaviour, listed in docs/limits.md.
+        pytest.skip("yarn.lock with a file: package made on macOS doesn't install on Windows")
     repo = _fixture_repo_module().make_fixture_repo(d.name, tmp_path / d.name)
     expected = fixture_spec(d)["expected"]["fix"]
 

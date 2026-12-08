@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Windows support.** PatchLoop now runs natively on Windows 10 / 11 (PowerShell), no
+  WSL needed; the whole test suite, real tools included, runs on Windows in CI. Lockfiles
+  and manifests keep their line endings, `npm` / `pnpm` / `yarn` `.cmd` tools run safely,
+  test commands can use Windows paths, and `patchloop doctor` shows `winget` install
+  commands. One limit: Yarn Berry projects with local `file:` packages (see Limits).
 - **pip projects: parent upgrades.** When a listed package pins an old version of
   something it uses (`fastapi==0.110.0` holding back `starlette`), PatchLoop upgrades the
   parent to the lowest release that allows the fix, in the line's own style; never across a

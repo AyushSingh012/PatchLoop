@@ -2,7 +2,8 @@
 
 What PatchLoop doesn't do (yet):
 
-- **Windows** isn't supported; use [WSL](https://learn.microsoft.com/windows/wsl/install).
+- **Windows: Yarn Berry projects with local `file:` packages.** Yarn hashes those
+  differently on Windows, so a `yarn.lock` made on macOS or Linux won't install there.
 - **Only PyPI and npm packages are fixed.** Operating-system packages in container images
   are reported, not fixed.
 - **Python projects need** `uv.lock`, `poetry.lock` or `requirements.txt`; a project with

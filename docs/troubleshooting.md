@@ -31,7 +31,15 @@ common cases:
     `patchloop --version`.
 
 ??? question "I'm on Windows"
-    Windows isn't supported yet. Use [WSL](https://learn.microsoft.com/windows/wsl/install).
+    PatchLoop runs on Windows: see [Getting started](getting-started.md#on-windows) for
+    the tools. If `npm`, `uv` or `osv-scanner` "was not found on PATH", open a new
+    PowerShell window after installing (PATH changes only reach new windows), then run
+    `patchloop doctor`.
+
+??? question "Yarn: \"The lockfile would have been modified\" on Windows only"
+    Yarn Berry hashes a local `file:` package differently on Windows, so a `yarn.lock`
+    made on macOS or Linux fails `yarn install --immutable` on Windows before PatchLoop
+    changes anything. Run PatchLoop for that project on macOS, Linux or WSL.
 
 ## Finding the project
 
