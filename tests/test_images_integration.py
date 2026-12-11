@@ -15,12 +15,12 @@ import pytest
 from patchloop.config import Config
 from patchloop.images import scan_image
 from patchloop.scanner import run_scan
-from tests.conftest import TESTS, fixture_dir
+from tests.conftest import TESTS, docker_runs_linux, fixture_dir
 
 pytestmark = [pytest.mark.integration]
 needs_docker = pytest.mark.skipif(
-    not (shutil.which("docker") and shutil.which("trivy") and shutil.which("osv-scanner")),
-    reason="needs docker, trivy and osv-scanner",
+    not (docker_runs_linux() and shutil.which("trivy") and shutil.which("osv-scanner")),
+    reason="needs docker (Linux containers), trivy and osv-scanner",
 )
 IMAGE = "patchloop-sample:local"
 

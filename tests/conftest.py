@@ -1,4 +1,7 @@
+import functools
 import json
+import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -19,6 +22,24 @@ JS_FIXTURES = sorted(
 PIP_FIXTURES = sorted(p.parent for p in FIXTURES.glob("pip/*/fixture.yaml"))
 ALL_FIXTURES = UV_FIXTURES + POETRY_FIXTURES + JS_FIXTURES + PIP_FIXTURES
 PIP_DATA = TESTS / "data" / "pip"
+
+
+@functools.cache
+def docker_runs_linux() -> bool:
+    """Docker is installed and runs Linux containers (Windows CI runners only run
+    Windows containers, so building the Linux test images can't work there)."""
+    if not shutil.which("docker"):
+        return False
+    try:
+        info = subprocess.run(
+            ["docker", "info", "--format", "{{.OSType}}"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return info.returncode == 0 and info.stdout.strip() == "linux"
 
 
 def fixture_dir(name: str) -> Path:
