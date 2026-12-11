@@ -85,7 +85,9 @@ def npm_requested_ranges(lock_text: str, name: str, version: str) -> list[str]:
     """
     data = json.loads(lock_text)
     found: set[str] = set()
-    for entry in (data.get("packages") or {}).values():
+    for path, entry in (data.get("packages") or {}).items():
+        if "node_modules/" not in path:
+            continue  # the project itself or a workspace member: its own ranges
         for section in ("dependencies", "optionalDependencies"):
             for dep, spec in (entry.get(section) or {}).items():
                 spec = str(spec).strip()

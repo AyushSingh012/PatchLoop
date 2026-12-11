@@ -2,6 +2,8 @@
 
 What PatchLoop doesn't do (yet):
 
+- **Windows: container images** (`--image`, `--build`) aren't tested on Windows yet.
+- **The GitHub Action** runs on Linux runners (`runs-on: ubuntu-latest`).
 - **Windows: Yarn Berry projects with local `file:` packages.** Yarn hashes those
   differently on Windows, so a `yarn.lock` made on macOS or Linux won't install there.
 - **Only PyPI and npm packages are fixed.** Operating-system packages in container images

@@ -74,11 +74,34 @@ def resolve(cmd: Sequence[str], env: Mapping[str, str] | None = None) -> list[st
     argv = list(cmd)
     if not WINDOWS or not argv:
         return argv
-    path = (env if env is not None else os.environ).get("PATH")
-    found = shutil.which(argv[0], path=path)
+    path = (env if env is not None else os.environ).get("PATH", "")
+    found = find_on_path(argv[0], path)
     if found is None:
         raise ToolNotFoundError(argv[0])
     return [found, *argv[1:]]
+
+
+def find_on_path(name: str, path: str, pathext: str | None = None) -> str | None:
+    """Windows lookup of a bare tool name in the PATH folders only.
+
+    Unlike ``shutil.which`` (and CreateProcess) it never looks in the current folder
+    first, so a repo can't plant an ``npm.cmd`` or ``osv-scanner.exe`` that runs when
+    PatchLoop is started inside it. A name with a folder in it is used as given.
+    """
+    if os.sep in name or "/" in name:
+        return shutil.which(name)
+    pathext = pathext or os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+    exts = [e.lower() for e in pathext.split(";") if e]
+    names = [name] if Path(name).suffix.lower() in exts else []
+    names += [name + e for e in exts]
+    for folder in path.split(os.pathsep):
+        if not folder.strip():
+            continue
+        for candidate in names:
+            full = Path(folder.strip().strip('"')) / candidate
+            if full.is_file():
+                return str(full)
+    return None
 
 
 def _is_batch(exe: str) -> bool:
@@ -128,7 +151,10 @@ def run(
     """Run ``cmd`` and capture its output. Never raises on a non-zero exit code."""
     argv: list[str] | str = resolve(cmd, env)
     if WINDOWS and argv and _is_batch(argv[0]):
-        argv = batch_command_line(argv)
+        try:
+            argv = batch_command_line(argv)
+        except UnsafeArgumentError as exc:
+            return ProcResult(1, "", str(exc))  # reported like any failed command
     try:
         completed = subprocess.run(
             argv,

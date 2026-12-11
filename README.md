@@ -404,7 +404,8 @@ the CLI writes to `--json`. Nothing is printed.
 
 ## Limits
 
-- macOS, Linux and Windows (Windows 10 / 11, tested in CI).
+- macOS, Linux and Windows (Windows 10 / 11, tested in CI; container images not yet
+  tested on Windows).
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
 - Python projects need uv.lock, poetry.lock or requirements.txt (a `setup.py`-only project
   is not supported); JavaScript projects need package-lock.json, pnpm-lock.yaml or yarn.lock.

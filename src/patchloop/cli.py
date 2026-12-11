@@ -183,8 +183,9 @@ def _utf8_output() -> None:
     if sys.platform != "win32":
         return
     for stream in (sys.stdout, sys.stderr):
-        utf8 = stream.encoding.lower().replace("-", "") == "utf8"
-        if isinstance(stream, io.TextIOWrapper) and not utf8:
+        if not isinstance(stream, io.TextIOWrapper):
+            continue
+        if stream.encoding.lower().replace("-", "") != "utf8":
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 

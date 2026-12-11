@@ -18,17 +18,40 @@ def test_windows_finds_the_tool_on_the_commands_own_path(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(proc, "WINDOWS", True)
-    seen: list[str | None] = []
-
-    def which(name: str, path: str | None = None) -> str | None:
-        seen.append(path)
-        return str(tmp_path / f"{name}.cmd") if name == "npm" else None
-
-    monkeypatch.setattr("patchloop.proc.shutil.which", which)
-    assert proc.resolve(["npm", "ci"], {"PATH": "venv-bin"}) == [str(tmp_path / "npm.cmd"), "ci"]
-    assert seen == ["venv-bin"]  # the venv's PATH, not PatchLoop's own
+    venv = tmp_path / "venv-bin"
+    venv.mkdir()
+    (venv / "npm.cmd").write_text("")
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    assert proc.resolve(["npm", "ci"], {"PATH": str(venv)}) == [str(venv / "npm.cmd"), "ci"]
     with pytest.raises(proc.ToolNotFoundError):
-        proc.resolve(["pnpm", "install"], {"PATH": ""})
+        proc.resolve(["pnpm", "install"], {"PATH": str(venv)})
+
+
+def test_windows_never_runs_a_tool_planted_in_the_current_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Windows looks in the current folder first; a repo could plant osv-scanner.exe."""
+    repo, tools = tmp_path / "repo", tmp_path / "tools"
+    repo.mkdir()
+    tools.mkdir()
+    (repo / "osv-scanner.exe").write_text("")
+    (tools / "osv-scanner.exe").write_text("")
+    monkeypatch.chdir(repo)
+    found = proc.find_on_path("osv-scanner", str(tools), pathext=".EXE;.CMD")
+    assert found == str(tools / "osv-scanner.exe")
+    assert proc.find_on_path("osv-scanner", "", pathext=".EXE") is None
+    assert proc.find_on_path("osv-scanner.exe", str(tools), pathext=".EXE") == found
+
+
+def test_an_unsafe_batch_argument_fails_the_command_instead_of_crashing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(proc, "WINDOWS", True)
+    monkeypatch.setattr(
+        proc, "resolve", lambda cmd, env=None: [str(tmp_path / "npm.cmd"), *cmd[1:]]
+    )
+    result = proc.run(["npm", "test", "--", "50%"])
+    assert not result.ok and "refusing to pass '50%' to npm" in result.stderr
 
 
 def test_batch_files_get_every_argument_quoted() -> None:
