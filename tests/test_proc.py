@@ -105,13 +105,14 @@ def test_a_timeout_ends_the_tree_and_does_not_wait_for_it(
     import time
 
     killed: list[int] = []
+    real_kill_tree = proc.kill_tree
 
     def kill(pid: int) -> None:
         killed.append(pid)
         if sys.platform != "win32":
             os.kill(pid, signal.SIGKILL)
         else:
-            proc.kill_tree(pid)
+            real_kill_tree(pid)
 
     monkeypatch.setattr(proc, "kill_tree", kill)
     started = time.monotonic()

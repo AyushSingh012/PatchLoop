@@ -57,11 +57,12 @@ jobs:
             https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_windows_amd64.exe
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Install Trivy (registry image scans; no Linux containers on Windows runners)
-        shell: bash
+        shell: pwsh
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/trivy.zip" \
-            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_windows-64bit.zip
-          unzip -q -o "$RUNNER_TEMP/trivy.zip" trivy.exe -d "$RUNNER_TEMP/bin"
+          $zip = Join-Path $env:RUNNER_TEMP "trivy.zip"
+          Invoke-WebRequest -Uri "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_windows-64bit.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "trivy") -Force
+          Copy-Item (Join-Path $env:RUNNER_TEMP "trivy\trivy.exe") (Join-Path $env:RUNNER_TEMP "bin")
       - run: uv sync --frozen
       - run: uv run patchloop doctor
         continue-on-error: true
