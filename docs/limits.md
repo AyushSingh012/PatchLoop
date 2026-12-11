@@ -2,7 +2,8 @@
 
 What PatchLoop doesn't do (yet):
 
-- **Windows: container images** (`--image`, `--build`) aren't tested on Windows yet.
+- **Windows: `--build`** isn't tested on Windows yet (it needs Docker Desktop with Linux
+  containers). Scanning an image with `--image` is.
 - **The GitHub Action** runs on Linux runners (`runs-on: ubuntu-latest`).
 - **Windows: Yarn Berry projects with local `file:` packages.** Yarn hashes those
   differently on Windows, so a `yarn.lock` made on macOS or Linux won't install there.

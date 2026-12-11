@@ -4,6 +4,7 @@ built from tests/data/imports/Dockerfile. (Wiz is covered with saved output in
 test_images.py; a live Wiz scan needs a Wiz login and is not run here.)
 """
 
+import json
 import shutil
 import subprocess
 from datetime import date
@@ -16,13 +17,11 @@ from patchloop.images import scan_image
 from patchloop.scanner import run_scan
 from tests.conftest import TESTS, fixture_dir
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.skipif(
-        not (shutil.which("docker") and shutil.which("trivy") and shutil.which("osv-scanner")),
-        reason="needs docker, trivy and osv-scanner",
-    ),
-]
+pytestmark = [pytest.mark.integration]
+needs_docker = pytest.mark.skipif(
+    not (shutil.which("docker") and shutil.which("trivy") and shutil.which("osv-scanner")),
+    reason="needs docker, trivy and osv-scanner",
+)
 IMAGE = "patchloop-sample:local"
 
 
@@ -36,6 +35,7 @@ def sample_image() -> str:
     return IMAGE
 
 
+@needs_docker
 def test_image_scan_equals_importing_the_report(sample_image: str, tmp_path: Path) -> None:
     project = fixture_dir("tests-break")
     cfg = Config(severity_threshold="LOW")
@@ -54,3 +54,16 @@ def test_image_scan_equals_importing_the_report(sample_image: str, tmp_path: Pat
     assert ("urllib3", True, True) in statuses  # image older than the lockfile
     assert ("pip", False, False) in statuses  # only in the image
     assert any(f.ecosystem == "os" for f in scanned.findings)
+
+
+REMOTE_IMAGE = "alpine:3.12.0"  # old on purpose: it has known OS advisories
+
+
+@pytest.mark.skipif(not shutil.which("trivy"), reason="needs trivy")
+def test_trivy_scans_a_registry_image_without_docker(tmp_path: Path) -> None:
+    """--image with Trivy pulls from the registry itself; runs on Windows CI (no Linux
+    containers there), so the scanner call, paths and report handling are covered."""
+    scanned = scan_image(REMOTE_IMAGE, "trivy", tmp_path / "out")
+    data = json.loads(scanned.report.read_text("utf-8"))
+    assert data["ArtifactName"] == REMOTE_IMAGE
+    assert any(r.get("Vulnerabilities") for r in data.get("Results") or [])

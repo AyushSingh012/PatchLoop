@@ -1,6 +1,8 @@
 """Running tools the same way on macOS, Linux and Windows."""
 
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -92,3 +94,53 @@ def test_remove_tree_deletes_read_only_files(tmp_path: Path) -> None:
     remove_tree(tmp_path / "wt")
     assert not (tmp_path / "wt").exists()
     remove_tree(tmp_path / "missing")  # nothing to delete is fine
+
+
+def test_a_timeout_ends_the_tree_and_does_not_wait_for_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import os
+    import signal
+    import sys
+    import time
+
+    killed: list[int] = []
+
+    def kill(pid: int) -> None:
+        killed.append(pid)
+        if sys.platform != "win32":
+            os.kill(pid, signal.SIGKILL)
+        else:
+            proc.kill_tree(pid)
+
+    monkeypatch.setattr(proc, "kill_tree", kill)
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        proc._run_windows([sys.executable, "-c", "import time; time.sleep(60)"], tmp_path, 1, None)
+    assert killed and time.monotonic() - started < 30
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows process trees")
+def test_windows_timeout_ends_children_of_a_cmd_tool(tmp_path: Path) -> None:
+    """npm.cmd -> node: ending only cmd.exe left node holding the output pipes forever."""
+    import time
+
+    pid_file = tmp_path / "child.pid"
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import os, pathlib, time\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
+        "time.sleep(120)\n",
+        encoding="utf-8",
+    )
+    tool = tmp_path / "slowtool.cmd"
+    tool.write_text(f'@"{sys.executable}" "{child}"\r\n', encoding="utf-8")
+    started = time.monotonic()
+    with pytest.raises(proc.ToolTimeoutError):
+        proc.run([str(tool)], timeout=5)
+    assert time.monotonic() - started < 60
+    pid = pid_file.read_text().strip()
+    listed = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True
+    ).stdout
+    assert pid not in listed  # the grandchild is gone too
