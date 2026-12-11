@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from patchloop.js.ranges import allows, raise_range
@@ -85,10 +86,14 @@ def with_pins(
     direct: dict[str, str],
     overrides: list[tuple[str, str, str]],
     yarn_berry: bool = False,
+    npm_ranges: Mapping[str, Sequence[str]] | None = None,
 ) -> str:
     """Pin ``direct`` packages to exact versions in their own entries, and transitive ones
     through the manager's override mechanism. ``overrides``: (name, from, to); npm and
-    pnpm key each by the version it replaces, so other copies of the package are kept."""
+    pnpm key each by the version it replaces, so other copies of the package are kept.
+
+    ``npm_ranges``: name -> ranges parents ask for it with; npm also gets a key for each
+    (npm 10 only applies an override whose key matches the parent's range)."""
     data = load(text)
     for package, version in direct.items():
         for section, key in _entries(data, package):
@@ -98,6 +103,8 @@ def with_pins(
             table = data.setdefault("overrides", {})
             for name, old, new in overrides:
                 table[f"{name}@{old}"] = new
+                for spec in (npm_ranges or {}).get(name, ()):
+                    table[f"{name}@{spec}"] = new
         elif manager == "pnpm":
             table = data.setdefault("pnpm", {}).setdefault("overrides", {})
             for name, old, new in overrides:

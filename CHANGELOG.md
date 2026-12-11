@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Windows support.** PatchLoop now runs natively on Windows 10 / 11 (PowerShell), no
+  WSL needed; the test suite, real tools included (uv, pip, Poetry, npm, pnpm, yarn),
+  runs on Windows in CI. Lockfiles
+  and manifests keep their line endings, `npm` / `pnpm` / `yarn` `.cmd` tools run safely,
+  test commands can use Windows paths, and `patchloop doctor` shows `winget` install
+  commands. Not yet tested on Windows: container images (`--image`, `--build`). One
+  limit: Yarn Berry projects with local `file:` packages (see Limits). The GitHub Action
+  still needs a Linux runner, and now says so instead of failing oddly.
 - **pip projects: parent upgrades.** When a listed package pins an old version of
   something it uses (`fastapi==0.110.0` holding back `starlette`), PatchLoop upgrades the
   parent to the lowest release that allows the fix, in the line's own style; never across a
@@ -9,6 +17,10 @@
 - **A second try when a fix brings in a new problem.** If the chosen version has another
   known advisory that the old version was too old to have, PatchLoop plans again with that
   one included (one extra round), instead of giving up on the PR.
+- **Fix: npm 10 undid fixes of indirect packages.** npm 10 (Node 22) applies an override
+  only when its key matches the range a parent asks for, so PatchLoop's temporary
+  `minimist@1.2.5` override was ignored and the package reported "Still present". Overrides
+  are now also keyed by those ranges (`minimist@^1.2.5`), which works on npm 10 and 11.
 
 ## 0.5.0 (2026-12-06)
 

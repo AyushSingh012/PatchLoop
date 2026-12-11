@@ -117,7 +117,10 @@ def test_install_hint_fits_the_platform() -> None:
     assert "trivy.dev" in trivy.hint("linux")
     pnpm = next(s for s in doctor.TOOLS if s.name == "pnpm")
     assert pnpm.hint("linux") == pnpm.hint("darwin") == "corepack enable pnpm"
-    assert all(s.hint("darwin") and s.hint("linux") for s in doctor.TOOLS)
+    assert all(s.hint("darwin") and s.hint("linux") and s.hint("win32") for s in doctor.TOOLS)
+    uv = next(s for s in doctor.TOOLS if s.name == "uv")
+    assert uv.hint("win32") == "winget install astral-sh.uv"
+    assert "brew" not in " ".join(s.hint("win32") for s in doctor.TOOLS if s.name != "wizcli")
 
 
 def test_missing_tool_shows_how_to_install_it() -> None:

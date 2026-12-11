@@ -121,7 +121,9 @@ def _quote(name: str) -> str:
 
 def classic_pin(lockfile: Path, package: str, version: str, only_from: str | None = None) -> int:
     """Rewrite the yarn.lock entries of ``package`` whose ranges allow ``version``."""
-    lines = lockfile.read_text("utf-8").splitlines()
+    raw = lockfile.read_bytes().decode("utf-8")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.splitlines()
     doc: dict[str, Any] | None = None
     out: list[str] = []
     pinned = 0
@@ -172,7 +174,7 @@ def classic_pin(lockfile: Path, package: str, version: str, only_from: str | Non
         out.extend(trailing or [""])
         pinned += 1
         i = j
-    lockfile.write_text("\n".join(out).rstrip("\n") + "\n", "utf-8")
+    lockfile.write_bytes((newline.join(out).rstrip("\r\n") + newline).encode("utf-8"))
     return pinned
 
 

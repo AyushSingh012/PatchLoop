@@ -31,6 +31,10 @@ def test_only_old_patchloop_worktrees_are_removed(tmp_path: Path) -> None:
     assert [p.name for p in removed] == ["worktree"] and removed[0].parent.name.startswith(
         "20261116T08"
     )
-    listed = git(repo, "worktree", "list")
-    assert str(recent.resolve()) in listed and str(mine.resolve()) in listed
-    assert str(old.resolve()) not in listed and not old.exists()
+    porcelain = git(repo, "worktree", "list", "--porcelain").splitlines()
+    # Compare paths, not text: git prints C:/... on Windows
+    listed = {
+        Path(x.removeprefix("worktree ")).resolve() for x in porcelain if x.startswith("worktree ")
+    }
+    assert recent.resolve() in listed and mine.resolve() in listed
+    assert old.resolve() not in listed and not old.exists()

@@ -27,9 +27,13 @@ class ToolSpec:
     install_hint: str = ""
     """How to install it on macOS (and on Linux unless ``linux_hint`` is set)."""
     linux_hint: str = ""
+    windows_hint: str = ""
 
     def hint(self, platform: str | None = None) -> str:
-        on_linux = (platform or sys.platform).startswith("linux")
+        platform = platform or sys.platform
+        if platform == "win32" and self.windows_hint:
+            return self.windows_hint
+        on_linux = platform.startswith("linux")
         return self.linux_hint if on_linux and self.linux_hint else self.install_hint
 
 
@@ -42,6 +46,9 @@ TOOLS: tuple[ToolSpec, ...] = (
         required_major=2,
         install_hint="brew install osv-scanner",
         linux_hint="download the v2 release: https://github.com/google/osv-scanner/releases",
+        windows_hint="download osv-scanner_windows_amd64.exe from "
+        "https://github.com/google/osv-scanner/releases, rename it osv-scanner.exe "
+        "and put it in a folder on PATH",
     ),
     ToolSpec(
         "uv",
@@ -50,6 +57,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="uv projects, and resolving / installing requirements.txt projects",
         install_hint="brew install uv",
         linux_hint="https://docs.astral.sh/uv/getting-started/installation/",
+        windows_hint="winget install astral-sh.uv",
     ),
     ToolSpec(
         "poetry",
@@ -65,6 +73,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="JavaScript projects (yarn comes through corepack)",
         install_hint="brew install node",
         linux_hint="https://nodejs.org/en/download",
+        windows_hint="winget install OpenJS.NodeJS.LTS",
     ),
     ToolSpec(
         "npm",
@@ -73,6 +82,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="npm projects",
         install_hint="comes with Node: brew install node",
         linux_hint="comes with Node: https://nodejs.org/en/download",
+        windows_hint="comes with Node: winget install OpenJS.NodeJS.LTS",
     ),
     ToolSpec(
         "pnpm",
@@ -88,6 +98,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="scans container images (--scanner trivy)",
         install_hint="brew install trivy",
         linux_hint="apt / rpm repositories: https://trivy.dev/latest/getting-started/installation/",
+        windows_hint="https://trivy.dev/latest/getting-started/installation/",
     ),
     ToolSpec(
         "wizcli",
@@ -103,6 +114,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="saves multi-platform images for scanning; builds images (--build)",
         install_hint="brew install --cask docker (or Docker Desktop: https://docs.docker.com/get-docker/)",
         linux_hint="https://docs.docker.com/engine/install/",
+        windows_hint="Docker Desktop: https://docs.docker.com/get-docker/",
     ),
     ToolSpec(
         "git",
@@ -111,6 +123,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="worktree, branch and commit",
         install_hint="xcode-select --install (or brew install git)",
         linux_hint="your distribution's package, e.g. sudo apt install git",
+        windows_hint="winget install Git.Git",
     ),
     ToolSpec(
         "gh",
@@ -119,6 +132,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         purpose="opens and updates the PR",
         install_hint="brew install gh, then: gh auth login",
         linux_hint="https://github.com/cli/cli#installation, then: gh auth login",
+        windows_hint="winget install GitHub.cli, then: gh auth login",
     ),
 )
 

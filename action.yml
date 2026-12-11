@@ -56,6 +56,10 @@ runs:
         PROJECT: ${{ inputs.path }}
       run: |
         set -euo pipefail
+        if [ "$RUNNER_OS" != "Linux" ]; then
+          echo "::error::The PatchLoop action runs on Linux runners (runs-on: ubuntu-latest); this one is $RUNNER_OS."
+          exit 2
+        fi
         spec="$GITHUB_ACTION_PATH"
         if [ -n "$PATCHLOOP_VERSION" ]; then spec="patchloop==$PATCHLOOP_VERSION"; fi
         bin="$(uv tool dir --bin)"
