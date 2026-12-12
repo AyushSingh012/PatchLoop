@@ -16,7 +16,7 @@ import json
 import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field
@@ -266,13 +266,15 @@ def fix_results(rows: list[FixRow], *, env: Mapping[str, str] | None = None) -> 
     )
 
 
-def to_json(results: Results, *, home: Path | None = None) -> str:
+def to_json(results: Results, *, home: PurePath | None = None) -> str:
     """The document as JSON text, with the home folder written as ``~`` so local paths
     (in warnings and error messages) don't carry the user name."""
     text = results.model_dump_json(indent=2)
-    home_str = str(home if home is not None else Path.home())
-    if len(home_str) > 1:
-        text = text.replace(json.dumps(home_str)[1:-1], "~")
+    home = home if home is not None else Path.home()
+    # Both spellings: Windows paths appear as C:\Users\x and as C:/Users/x.
+    for form in sorted({str(home), home.as_posix()}, key=len, reverse=True):
+        if len(form) > 1:
+            text = text.replace(json.dumps(form)[1:-1], "~")
     return text + "\n"
 
 

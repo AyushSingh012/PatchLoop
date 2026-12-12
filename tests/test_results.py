@@ -113,12 +113,19 @@ def test_log_paths_are_relative_to_the_run_folder(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("home", "written"),
-    [("/home/alice", "/home/alice/repo/uv.lock"), ("C:\\Users\\alice", "C:\\Users\\alice\\repo")],
+    [
+        ("/home/alice", "/home/alice/repo/uv.lock"),
+        ("C:\\Users\\alice", "C:\\Users\\alice\\repo"),
+        ("C:\\Users\\alice", "C:/Users/alice/repo"),
+    ],
 )
 def test_home_folder_is_written_as_tilde(home: str, written: str) -> None:
+    from pathlib import PurePosixPath, PureWindowsPath
+
     result = scan_result([])
     result.warnings = [f"could not read {written}"]
-    text = to_json(scan_results([ScanRow("demo", result)], env=NO_ENV), home=Path(home))
+    home_path = PureWindowsPath(home) if ":" in home else PurePosixPath(home)
+    text = to_json(scan_results([ScanRow("demo", result)], env=NO_ENV), home=home_path)
     assert "alice" not in text
     assert "could not read ~" in text
 

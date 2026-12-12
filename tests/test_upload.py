@@ -163,6 +163,7 @@ def test_cli_sends_the_same_document_as_json(
 ) -> None:
     for name, value in ACTIONS.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")  # CI sets its own; use a known one
     sent: list[tuple[str, str]] = []
 
     def fake_send(doc: str, url: str) -> int:
@@ -181,7 +182,7 @@ def test_cli_sends_the_same_document_as_json(
     ((doc, url),) = sent
     assert url == "https://a.example/r"
     assert json.loads(doc) == json.loads(out.read_text("utf-8"))
-    assert json.loads(doc)["github"]["repository"] is None  # GITHUB_ACTIONS=true, no repo set
+    assert json.loads(doc)["github"]["repository"] == "o/r"
 
 
 def test_cli_send_failure_warns_and_keeps_exit_code(
