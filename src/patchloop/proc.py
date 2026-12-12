@@ -6,6 +6,7 @@ scanner file is ever interpreted by a shell.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shlex
 import shutil
@@ -155,20 +156,75 @@ def run(
             argv = batch_command_line(argv)
         except UnsafeArgumentError as exc:
             return ProcResult(1, "", str(exc))  # reported like any failed command
+    run_env = dict(env) if env is not None else None
     try:
-        completed = subprocess.run(
-            argv,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",  # a tool printing other bytes must not crash the run
-            timeout=timeout,
-            env=dict(env) if env is not None else None,
-            check=False,
-        )
+        if WINDOWS:
+            completed = _run_windows(argv, cwd, timeout, run_env)
+        else:
+            completed = subprocess.run(
+                argv,
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",  # a tool printing other bytes must not crash the run
+                timeout=timeout,
+                env=run_env,
+                check=False,
+            )
     except FileNotFoundError as exc:
         raise ToolNotFoundError(cmd[0]) from exc
     except subprocess.TimeoutExpired as exc:
         raise ToolTimeoutError(cmd, timeout or 0) from exc
     return ProcResult(completed.returncode, completed.stdout, completed.stderr)
+
+
+# After the tree is ended, how long to wait for its output pipes to close.
+_DRAIN_S = 10
+
+
+def _run_windows(
+    argv: list[str] | str,
+    cwd: Path | None,
+    timeout: float | None,
+    env: dict[str, str] | None,
+) -> subprocess.CompletedProcess[str]:
+    """``subprocess.run`` for Windows that ends the whole process tree on timeout.
+
+    ``subprocess.run`` only ends the process it started (often ``cmd.exe`` running
+    ``npm.cmd``) and then waits for the output pipes to close; a child it started
+    (``node``) still holds them, so PatchLoop would wait forever. Ctrl+C ends the tree too.
+    """
+    with subprocess.Popen(
+        argv,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:  # timeout, Ctrl+C or a kill: never leave the tree running
+            kill_tree(process.pid)
+            # If something outside the tree still holds the pipes, stop reading them.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.communicate(timeout=_DRAIN_S)
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def kill_tree(pid: int) -> None:
+    """End process ``pid`` and every process it started (Windows ``taskkill /T``).
+
+    taskkill is called by its full path: a bare name would be looked up in the current
+    folder first.
+    """
+    root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or r"C:\Windows"
+    taskkill = str(Path(root) / "System32" / "taskkill.exe")
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):  # it may be gone already
+        subprocess.run(
+            [taskkill, "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=30, check=False
+        )

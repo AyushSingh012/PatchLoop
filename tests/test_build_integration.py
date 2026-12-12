@@ -13,12 +13,13 @@ import pytest
 
 from patchloop.config import BuildConfig, Config
 from patchloop.runner import run_fix
+from tests.conftest import docker_runs_linux
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
-        not (shutil.which("docker") and shutil.which("trivy") and shutil.which("osv-scanner")),
-        reason="needs docker, trivy and osv-scanner",
+        not (docker_runs_linux() and shutil.which("trivy") and shutil.which("osv-scanner")),
+        reason="needs docker (Linux containers), trivy and osv-scanner",
     ),
 ]
 SECRET = "fake-build-secret-0123456789"  # noqa: S105 - test marker, not a credential
