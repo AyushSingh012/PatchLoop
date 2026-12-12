@@ -1,6 +1,6 @@
 [project]
 name = "patchloop"
-version = "0.5.0"
+version = "0.6.0"
 description = "Fix vulnerable dependencies in Python and JavaScript projects: upgrade, test, rescan, one PR."
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,7 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",

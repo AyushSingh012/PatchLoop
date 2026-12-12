@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-12)
 
 - **Windows support.** PatchLoop now runs natively on Windows 10 / 11 (PowerShell), no
   WSL needed; the test suite, real tools included (uv, pip, Poetry, npm, pnpm, yarn, and
