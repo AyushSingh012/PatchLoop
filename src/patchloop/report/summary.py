@@ -7,7 +7,7 @@ PR body it lists failing tests by name only, never their output.
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from patchloop.models import FixStatus, RunReport, Severity
 from patchloop.pr_body import BodyInput, _advisory, _cell, _plural, _table
@@ -23,8 +23,10 @@ _SEVERITIES = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW)
 
 def report_label(label: str) -> str:
     """A project's name for a report others may read: never a full path from this machine."""
-    path = Path(label)
-    return path.name if path.is_absolute() or label.startswith("~") else label
+    path = PureWindowsPath(label)  # reads both / and \ separators, on any system
+    if label.startswith(("/", "\\", "~")) or path.drive:
+        return path.name or label
+    return label
 
 
 def append_summary(text: str, path: Path) -> None:

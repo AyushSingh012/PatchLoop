@@ -157,7 +157,10 @@ def test_append_summary_keeps_what_is_there(tmp_path: Path) -> None:
 
 def test_report_label_hides_local_paths() -> None:
     assert report_label("/Users/someone/repos/api") == "api"
+    assert report_label("C:\\Users\\someone\\api") == "api"
+    assert report_label("~/repos/api") == "api"
     assert report_label("apps/web") == "apps/web"
+    assert report_label("apps\\web") == "apps\\web"
 
 
 # --- HTML ----------------------------------------------------------------------------------
