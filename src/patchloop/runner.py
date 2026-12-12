@@ -60,6 +60,7 @@ from patchloop.models import (
 from patchloop.pick import Picker
 from patchloop.plan import Plan, build_plan
 from patchloop.pr_body import BodyInput, render
+from patchloop.progress import Reporter, count, silent
 from patchloop.pypi import PyPIIndex, ReleaseIndex
 from patchloop.scanner import (
     ScanResult,
@@ -180,12 +181,15 @@ def run_fix(
     imports: list[Path] | None = None,
     build_args: dict[str, str] | None = None,
     pick: Picker | None = None,
+    progress: Reporter | None = None,
 ) -> FixOutcome:
     """Run the loop; then commit and open or update the PR (``push_pr``) or a local branch.
 
     ``host`` is where the PR lives; by default gh on the repo behind ``origin``. ``pick``
-    chooses, after the first scan, which findings this run fixes.
+    chooses, after the first scan, which findings this run fixes. ``progress`` hears about
+    each step as it starts.
     """
+    report = progress or silent
     origin = detect_project(path, base_branch=cfg.pr.base_branch)
     prune_runs()
     run_id = new_run_id()
@@ -208,7 +212,7 @@ def run_fix(
         try:
             outcome = _fix_in_worktree(
                 wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today,
-                all_imports, builder, pick,
+                all_imports, builder, pick, report,
             )  # fmt: skip
         finally:
             if builder is not None:
@@ -223,7 +227,7 @@ def run_fix(
         outcome.display_name = wt.project_rel or origin.root.name
         outcome.branch = pr_branch(cfg, wt.project_rel)
         if state is not None:
-            _publish(outcome, wt, cfg, state, host if push_pr else None)
+            _publish(outcome, wt, cfg, state, host if push_pr else None, report)
         return outcome
 
 
@@ -264,7 +268,12 @@ def _commit_message(outcome: FixOutcome, report: RunReport, title: str) -> str:
 
 
 def _publish(
-    outcome: FixOutcome, wt: Worktree, cfg: Config, state: BranchState, host: PRHost | None
+    outcome: FixOutcome,
+    wt: Worktree,
+    cfg: Config,
+    state: BranchState,
+    host: PRHost | None,
+    progress: Reporter = silent,
 ) -> None:
     """Commit the kept upgrades, then push and open / update the PR (or a local branch)."""
     report = outcome.report
@@ -283,6 +292,8 @@ def _publish(
             outcome.pr_note += f" The open PatchLoop PR #{pr.number} was left as is."
         return
 
+    where = "and opening the pull request" if host is not None else "to a local branch"
+    progress("publishing", f"Committing {where}", {})
     title, text = render(
         BodyInput(
             report=report,
@@ -367,10 +378,14 @@ def _fix_in_worktree(
     imports: list[Path],
     builder: ImageBuilder | None = None,
     pick: Picker | None = None,
+    report: Reporter = silent,
 ) -> FixOutcome:
     project = detect_project(wt.project_dir, base_branch=cfg.pr.base_branch)
     project.commit_sha = wt.commit_sha
+    if builder is not None:
+        report("scanning", "Building and scanning the image", {})
     built_before = builder.build_and_scan(wt.project_dir, "before") if builder else []
+    report("scanning", f"Scanning {project.lockfile.name}", {})
     before = scan_project(
         project, cfg, run_id, run_dir / "raw-before", only, today=today,
         imports=[*imports, *built_before],
@@ -379,6 +394,12 @@ def _fix_in_worktree(
         chosen = {f.key for f in pick(list(before.shown))}
         before.not_picked = [f for f in before.shown if f.key not in chosen]
         before.shown = [f for f in before.shown if f.key in chosen]
+    report(
+        "scanned",
+        f"{count(len(before.shown), 'finding')} to fix",
+        {"findings": len(before.shown), "below_threshold": len(before.below_threshold),
+         "ignored": len(before.ignored)},
+    )  # fmt: skip
     graph = load_graph(project)
     pip = project.manager == "pip"
     manifests = pipreqs.files(project.root) if pip else project.manifests()
@@ -431,6 +452,12 @@ def _fix_in_worktree(
         else:
             fixer = UvFixer(project.root, graph, env, project.members)
         resolvable, blocked = fixer.resolve_each(plan.upgrades)
+        planned = f"{count(len(resolvable), 'upgrade')} to try"
+        report(
+            "planned",
+            planned + (f", {len(blocked)} blocked" if blocked else ""),
+            {"upgrades": len(resolvable), "blocked": len(blocked), "round": round_no},
+        )
         if fixer.resolver_errors:
             (run_dir / "logs").mkdir(parents=True, exist_ok=True)
             with (run_dir / "logs" / "resolver.log").open("a", encoding="utf-8") as fh:
@@ -446,6 +473,8 @@ def _fix_in_worktree(
         if not baseline_done:
             # Nothing to try: skip the install and test run (and don't fail on tests already
             # broken).
+            if resolvable:
+                report("testing", "Running the tests before any change", {"attempt": 0})
             baseline = validator.run("baseline") if resolvable else None
             baseline_done = True
             if baseline is not None and not baseline.passed:
@@ -463,6 +492,11 @@ def _fix_in_worktree(
         def test(upgrades: list[Upgrade], fixer: AnyFixer = fixer) -> ValidationResult:
             nonlocal counter
             counter += 1
+            report(
+                "testing",
+                f"Test run {counter}, with {count(len(upgrades), 'upgrade')}",
+                {"attempt": counter, "upgrades": len(upgrades)},
+            )
             try:
                 fixer.apply(upgrades)
             except LockError:
@@ -503,7 +537,9 @@ def _fix_in_worktree(
         after_label = "after" if round_no == 1 else f"after{round_no}"
         built_after = built_before
         if builder is not None and kept:
+            report("rescanning", "Rebuilding and scanning the image", {"round": round_no})
             built_after = builder.build_and_scan(wt.project_dir, after_label)
+        report("rescanning", "Scanning again to confirm the fixes", {"round": round_no})
         after = scan_project(
             project, cfg, run_id, run_dir / f"raw-after{'' if round_no == 1 else round_no}",
             only, today=today, imports=[*imports, *built_after],

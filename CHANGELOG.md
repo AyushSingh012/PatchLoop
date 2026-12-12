@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **See each step as it happens.** `fix` used to print nothing until the end. It now shows
+  each step: scanning, how many findings and upgrades, each test run, the rescan,
+  committing. The Action's log shows them too.
+- **Live progress for a dashboard.** With `--send-results` (`results-url` in the Action),
+  each step is also sent as a small progress event (stage, message and numbers such as the
+  test attempt), before the results. Best effort: a slow or failing receiver never slows or
+  fails the run. The format is in `schema/progress-v1.schema.json`. From Python,
+  `fix(..., progress=callback)` hears the same steps.
+- **Failed runs are reported too.** When a project stops with an error, `--json` and
+  `--send-results` still write or send the results, with the project's `error` filled in.
+  Before, the run stopped without writing them.
+- **`patchloop schedule --results-url URL`** writes a workflow that sends results, with the
+  `id-token: write` permission it needs.
 - **Changed: one JSON format for every run (`--json`).** `scan` and `fix`, with one project
   or many, now write the same versioned document: `schema_version: 1`, `kind`, the
   PatchLoop version, the overall exit code, the GitHub Actions run it came from (if any),

@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 SCHEMA_VERSION: Literal[1] = 1
 SCHEMA_FILE = "results-v1.schema.json"
+PROGRESS_SCHEMA_FILE = "progress-v1.schema.json"
 
 
 class GitHubContext(_Model):
@@ -269,27 +270,67 @@ def fix_results(rows: list[FixRow], *, env: Mapping[str, str] | None = None) -> 
 def to_json(results: Results, *, home: PurePath | None = None) -> str:
     """The document as JSON text, with the home folder written as ``~`` so local paths
     (in warnings and error messages) don't carry the user name."""
-    text = results.model_dump_json(indent=2)
+    return redact_home(results.model_dump_json(indent=2), home) + "\n"
+
+
+def redact_home(json_text: str, home: PurePath | None = None) -> str:
+    """Write the home folder as ``~`` inside JSON text."""
     home = home if home is not None else Path.home()
     # Both spellings: Windows paths appear as C:\Users\x and as C:/Users/x.
     for form in sorted({str(home), home.as_posix()}, key=len, reverse=True):
         if len(form) > 1:
-            text = text.replace(json.dumps(form)[1:-1], "~")
-    return text + "\n"
+            json_text = json_text.replace(json.dumps(form)[1:-1], "~")
+    return json_text
 
 
 def write_results(results: Results, path: Path) -> None:
     path.write_text(to_json(results), encoding="utf-8")
 
 
-def json_schema() -> dict[str, Any]:
-    schema = Results.model_json_schema()
-    schema["$id"] = (
-        f"https://raw.githubusercontent.com/AyushSingh012/PatchLoop/main/schema/{SCHEMA_FILE}"
-    )
+Stage = Literal[
+    "started", "scanning", "scanned", "planned", "testing", "rescanning", "publishing",
+    "finished", "failed",
+]  # fmt: skip
+"""Where a run is. ``started``: the run, before any project. ``finished`` / ``failed``: one
+project. The results document, sent last, marks the end of the run."""
+
+
+class ProgressEvent(_Model):
+    """One step of a run, sent while it happens (``--send-results``) so a dashboard can show
+    live progress. Same versioning rules as :class:`Results`."""
+
+    schema_version: Literal[1] = SCHEMA_VERSION
+    kind: Literal["progress"] = "progress"
+    command: Literal["scan", "fix"]
+    patchloop_version: str
+    at: datetime
+    sequence: int
+    """1, 2, 3… within the run, so a receiver can order events and spot gaps."""
+    github: GitHubContext | None = None
+    project: str | None = None
+    """The project's label, as in the results' ``projects[].label``. None for ``started``,
+    and in a run with one project (there is only one to match)."""
+    stage: Stage
+    message: str
+    """The step in plain words, as the terminal shows it."""
+    detail: dict[str, int | str] = Field(default_factory=dict)
+    """Numbers for a progress bar, e.g. ``{"findings": 4}``, ``{"attempt": 2, "upgrades": 3}``."""
+
+
+def _schema(model: type[_Model], file: str) -> dict[str, Any]:
+    schema = model.model_json_schema()
+    schema["$id"] = f"https://raw.githubusercontent.com/AyushSingh012/PatchLoop/main/schema/{file}"
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     return schema
 
 
+def json_schema() -> dict[str, Any]:
+    return _schema(Results, SCHEMA_FILE)
+
+
 def schema_text() -> str:
     return json.dumps(json_schema(), indent=2, sort_keys=True) + "\n"
+
+
+def progress_schema_text() -> str:
+    return json.dumps(_schema(ProgressEvent, PROGRESS_SCHEMA_FILE), indent=2, sort_keys=True) + "\n"

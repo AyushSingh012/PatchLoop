@@ -42,7 +42,8 @@ inputs:
     default: "true"
   results-url:
     description: >-
-      Send the results (JSON, schema_version 1) to this https URL, e.g. a dashboard. The
+      Send live progress and the results (JSON, schema_version 1) to this https URL, e.g. a
+      dashboard. The
       receiver checks the job's GitHub OIDC token, so the workflow needs
       `permissions: id-token: write`. A failed send is a warning, not a failed job.
     default: ""

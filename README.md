@@ -374,7 +374,7 @@ Inputs (all optional):
 | `token` | `GITHUB_TOKEN` | see below |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
 | `summary` | `true` | show the results on the workflow run's page |
-| `results-url` | | send the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](https://ayushsingh012.github.io/PatchLoop/results/)) |
+| `results-url` | | send live progress and the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](https://ayushsingh012.github.io/PatchLoop/results/)) |
 
 The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when the project needs
 them; uv, Node and git are already on GitHub's runners. Your tests run as usual
@@ -401,8 +401,9 @@ or a GitHub App token with `contents` and `pull-requests` write access:
   [Results as JSON](https://ayushsingh012.github.io/PatchLoop/results/).
 - `--sarif FILE`: SARIF 2.1.0, pointing each finding at the package's line in the lockfile,
   for GitHub code scanning; after `fix` it lists only what is still open.
-- `--send-results URL`: sends the `--json` document to a web service from GitHub Actions,
-  proving where it came from with the job's OIDC token (no secret to set up).
+- `--send-results URL`: sends live progress and then the `--json` document to a web service
+  from GitHub Actions, proving where they came from with the job's OIDC token (no secret to
+  set up).
 
 ## Using it from Python
 

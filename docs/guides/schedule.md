@@ -22,10 +22,13 @@ patchloop schedule --every month                   # the 1st of every month
 patchloop schedule --cron "0 6 * * 1-5"            # any cron line (UTC)
 patchloop schedule --min-severity MEDIUM           # include MEDIUM findings too
 patchloop schedule apps/web                        # a project in a subfolder
+patchloop schedule --results-url https://dash.example.com/api/results   # also send results
 ```
 
 Times are in UTC. A project in a subfolder gets its own file
 (`patchloop-apps-web.yml`), so a repo with several projects can schedule each one.
+`--results-url` adds the `results-url` input and the `id-token: write` permission it needs
+(see [Results as JSON](../results.md)).
 
 ## Then do these two things (once)
 
@@ -109,7 +112,7 @@ Options for `AyushSingh012/PatchLoop@v0` (all optional):
 | `token` | the workflow's token | a token that can push and open PRs (see above) |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
 | `summary` | `true` | show the results on the workflow run's page |
-| `results-url` | | send the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](../results.md)) |
+| `results-url` | | send live progress and the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](../results.md)) |
 | `osv-scanner-version` | `2.7.1` | the osv-scanner release to install |
 
 The job installs PatchLoop and osv-scanner, plus Poetry or pnpm/yarn when the project needs

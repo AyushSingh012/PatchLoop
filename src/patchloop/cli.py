@@ -6,8 +6,9 @@ import io
 import os
 import signal
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Literal, NoReturn
 
 import typer
 from rich.console import Console
@@ -24,6 +25,7 @@ from patchloop.hints import hint_for
 from patchloop.images import ImageScanError, parse_scanners
 from patchloop.models import ExitCode, Severity
 from patchloop.pick import Picker, terminal_picker
+from patchloop.progress import Detail, Reporter
 from patchloop.report.console import (
     FixRow,
     ScanRow,
@@ -37,7 +39,17 @@ from patchloop.report.html import fix_html, scan_html, write_html
 from patchloop.report.sarif import build_sarif, remaining, write_sarif
 from patchloop.report.sarif import merge as merge_sarif
 from patchloop.report.summary import append_summary, fix_summary, scan_summary
-from patchloop.results import Results, fix_results, scan_results, to_json, write_results
+from patchloop.results import (
+    ProgressEvent,
+    Results,
+    Stage,
+    fix_results,
+    github_context,
+    redact_home,
+    scan_results,
+    to_json,
+    write_results,
+)
 from patchloop.runner import FixError, run_fix
 from patchloop.scanner import resolve_imports, run_scan
 from patchloop.schedule import (
@@ -52,7 +64,7 @@ from patchloop.schedule import (
 from patchloop.sources.base import SourceError
 from patchloop.targets import Target, TargetError
 from patchloop.targets import select as select_targets
-from patchloop.upload import UploadError, audience_for, send_results
+from patchloop.upload import ProgressSender, UploadError, audience_for, send_results
 from patchloop.worktree import WorktreeError
 
 app = typer.Typer(
@@ -392,6 +404,67 @@ def _check_send_results(url: str | None) -> None:
         )
 
 
+def _actions_warning(text: str) -> None:
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning title=PatchLoop::{text}".replace("\n", " "))
+
+
+class _Progress:
+    """Prints each step of the run, and sends it as a progress event with --send-results."""
+
+    def __init__(self, command: Literal["scan", "fix"], send_to: str | None, many: bool) -> None:
+        self.command = command
+        self.many = many
+        self.sequence = 0
+        self.github = github_context()
+        self.sender = ProgressSender(send_to) if send_to else None
+
+    def emit(self, project: str | None, stage: Stage, message: str, detail: Detail) -> None:
+        self.sequence += 1
+        if stage not in ("started", "finished", "failed"):  # those show in the results
+            prefix = f"{project}: " if self.many and project else ""
+            dots = "" if stage in ("scanned", "planned") else "…"  # results, not actions
+            err_console.print(f"[dim]{prefix}{message}{dots}[/dim]", highlight=False)
+        if self.sender is None:
+            return
+        event = ProgressEvent(
+            command=self.command,
+            patchloop_version=__version__,
+            at=datetime.now(UTC),
+            sequence=self.sequence,
+            github=self.github,
+            project=project,
+            stage=stage,
+            message=message,
+            detail=detail,
+        )
+        self.sender.send(redact_home(event.model_dump_json()))
+
+    def started(self, projects: int) -> None:
+        self.emit(None, "started", f"Starting {self.command}", {"projects": projects})
+
+    def reporter(self, project: str | None) -> Reporter:
+        def report(stage: Stage, message: str, detail: Detail) -> None:
+            self.emit(project, stage, message, detail)
+
+        return report
+
+    def finished(self, project: str | None, exit_code: int, error: str = "") -> None:
+        if error:
+            self.emit(project, "failed", error, {"exit_code": exit_code})
+        else:
+            self.emit(project, "finished", "Done", {"exit_code": exit_code})
+
+    def close(self) -> None:
+        if self.sender is None:
+            return
+        self.sender.close()
+        if self.sender.error:
+            text = f"live progress not sent after {self.sender.sent} event(s): {self.sender.error}"
+            err_console.print(f"[yellow]Warning:[/yellow] {text}", highlight=False)
+            _actions_warning(text)
+
+
 def _results_out(results: Results, json_out: Path | None, send_to: str | None) -> None:
     if json_out is not None:
         write_results(results, json_out)
@@ -402,8 +475,7 @@ def _results_out(results: Results, json_out: Path | None, send_to: str | None) -
         send_results(to_json(results), send_to)
     except UploadError as exc:
         err_console.print(f"[yellow]Warning:[/yellow] results not sent: {exc}", highlight=False)
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            print(f"::warning title=PatchLoop::results not sent: {exc}".replace("\n", " "))
+        _actions_warning(f"results not sent: {exc}")
         return
     console.print(f"Results sent to {audience_for(send_to)}")
 
@@ -465,15 +537,20 @@ def _scan_many(
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[ScanRow] = []
+    progress = _Progress("scan", send_to, many=True)
+    progress.started(len(targets))
     for t in targets:
-        err_console.print(f"[dim]Scanning {t.label}…[/dim]", highlight=False)
+        progress.emit(t.label, "scanning", f"Scanning {t.label}", {})
         try:
             cfg = _project_config(t.path, config, min_severity)
             result = run_scan(t.path, cfg, only, imports=resolve_imports(t.path, cfg, None))
         except _STOPS as exc:
             rows.append(ScanRow(t.label, error=str(exc)))
+            progress.finished(t.label, rows[-1].exit_code, str(exc))
             continue
         rows.append(ScanRow(t.label, result))
+        progress.finished(t.label, rows[-1].exit_code)
+    progress.close()
     render_scan_summary(rows, console)
     if sarif_out is not None:
         payloads = []
@@ -505,6 +582,8 @@ def _fix_many(
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[FixRow] = []
+    progress = _Progress("fix", send_to, many=True)
+    progress.started(len(targets))
     for i, t in enumerate(targets, 1):
         console.rule(f"{t.label}  ({i}/{len(targets)})")
         try:
@@ -512,7 +591,7 @@ def _fix_many(
             outcome = run_fix(
                 t.path, cfg, only, dry_run=dry_run, push_pr=not no_push,
                 keep_worktree=keep_worktree, imports=resolve_imports(t.path, cfg, None),
-                pick=pick,
+                pick=pick, progress=progress.reporter(t.label),
             )  # fmt: skip
         except _STOPS as exc:
             err_console.print(f"[red]Error:[/red] {exc}", highlight=False)
@@ -520,9 +599,12 @@ def _fix_many(
             if hint:
                 err_console.print(f"[yellow]Fix:[/yellow] {hint}", highlight=False)
             rows.append(FixRow(t.label, error=str(exc)))
+            progress.finished(t.label, rows[-1].exit_code, str(exc))
             continue
         render_fix(outcome, console)
         rows.append(FixRow(t.label, outcome))
+        progress.finished(t.label, rows[-1].exit_code)
+    progress.close()
     console.rule("Summary")
     render_fix_summary(rows, console)
     if sarif_out is not None:
@@ -596,12 +678,23 @@ def scan_cmd(
     cfg = with_build(cfg, build, dockerfile)
     build_args = _build_args(cfg, build_arg)
     only = parse_severity_option(severity)
+    label = targets[0].label
+    progress = _Progress("scan", send_results_to, many=False)
+    progress.started(1)
+    progress.emit(None, "scanning", f"Scanning {label}", {})
     try:
         result = run_scan(
             path, cfg, only, imports=resolve_imports(path, cfg, imports), build_args=build_args
         )
     except (DetectError, SourceError, ImageScanError, BuildError) as exc:
+        progress.finished(None, ExitCode.ERROR, str(exc))
+        progress.close()
+        _scan_reports(
+            [ScanRow(label, error=str(exc))], None, None, json_out, send_results_to
+        )  # fmt: skip
         _fail(exc)
+    progress.finished(None, ExitCode.FINDINGS_REMAIN if result.shown else ExitCode.OK)
+    progress.close()
     render_scan(result, console)
     if sarif_out is not None:
         lock = result.project.lockfile
@@ -688,6 +781,9 @@ def fix_cmd(
     cfg = with_build(cfg, build, dockerfile)
     build_args = _build_args(cfg, build_arg)
     only = parse_severity_option(severity)
+    label = targets[0].label
+    progress = _Progress("fix", send_results_to, many=False)
+    progress.started(1)
     try:
         outcome = run_fix(
             path,
@@ -699,6 +795,7 @@ def fix_cmd(
             imports=resolve_imports(path, cfg, imports),
             build_args=build_args,
             pick=picker,
+            progress=progress.reporter(None),
         )
     except (
         DetectError,
@@ -711,7 +808,12 @@ def fix_cmd(
         GitError,
         GitHubError,
     ) as exc:
+        progress.finished(None, ExitCode.ERROR, str(exc))
+        progress.close()
+        _fix_reports([FixRow(label, error=str(exc))], None, None, json_out, send_results_to)
         _fail(exc)
+    progress.finished(None, int(outcome.exit_code))
+    progress.close()
     render_fix(outcome, console)
     report = outcome.report
     if report is not None and sarif_out is not None and outcome.scan is not None:
@@ -749,9 +851,22 @@ def schedule_cmd(
         str | None, typer.Option("--cron", help="A cron line instead, e.g. '0 6 * * 1' (UTC).")
     ] = None,
     min_severity: MinSeverityOpt = None,
+    results_url: Annotated[
+        str | None,
+        typer.Option(
+            "--results-url",
+            metavar="URL",
+            help="Also send each run's results (and live progress) to this https URL.",
+        ),
+    ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace an existing workflow.")] = False,
 ) -> None:
     """Run PatchLoop on a schedule on GitHub's servers (writes a workflow file)."""
+    if results_url is not None:
+        try:
+            audience_for(results_url)
+        except UploadError as exc:
+            _fail(exc)
     if min_severity is not None:
         try:
             Severity(min_severity.upper())
@@ -761,7 +876,7 @@ def schedule_cmd(
         line = check_cron(cron) if cron else cron_for(every, day, at)
         target = find_target(path)
         written = write_workflow(
-            target, workflow_text(line, target.project_rel, min_severity), force
+            target, workflow_text(line, target.project_rel, min_severity, results_url), force
         )
     except ScheduleError as exc:
         _fail(exc)

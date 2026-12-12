@@ -100,7 +100,7 @@ jobs:
           test "$CODE" = 1  # findings, reported without failing the job
           grep -q CVE-2024-22195 scan.html
           python3 -c "import json; d = json.load(open('scan.json')); assert d['schema_version'] == 1 and d['projects'][0]['scan']['findings']"
-      - name: A receiver for the results (one request, then it exits)
+      - name: A receiver for the progress events and results (exits once the results arrive)
         run: |
           python3 scripts/results_receiver.py 8765 received.json "$GITHUB_REPOSITORY" &
           sleep 1
@@ -112,11 +112,11 @@ jobs:
           min-severity: LOW
           summary: "false"
           results-url: http://127.0.0.1:8765/results
-      - name: Check the results arrived, with a valid token
+      - name: Check the progress events and results arrived, each with a valid token
         run: |
           set -euo pipefail
           cat received.json
-          python3 -c "import json; r = json.load(open('received.json')); assert r['ok'] and r['kind'] == 'scan' and r['findings'], r"
+          python3 -c "import json; r = json.load(open('received.json')); assert r['ok'] and r['kind'] == 'scan' and r['findings'] and [s for _, s in r['progress']] == ['started', 'scanning', 'finished'], r"
 
   docs:
     name: Docs build (published on release)

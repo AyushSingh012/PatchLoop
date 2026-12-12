@@ -25,6 +25,7 @@ osv-data:
 fixtures:
 	uv run python scripts/regen_fixtures.py
 
-# The results JSON Schema, generated from patchloop/results.py; a test checks it's current.
+# The results and progress JSON Schemas, generated from patchloop/results.py; a test checks it's current.
 schema:
 	uv run python -c "from patchloop.results import schema_text; print(schema_text(), end='')" > schema/results-v1.schema.json
+	uv run python -c "from patchloop.results import progress_schema_text; print(progress_schema_text(), end='')" > schema/progress-v1.schema.json
