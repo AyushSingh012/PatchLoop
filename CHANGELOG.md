@@ -13,6 +13,12 @@
 - **Choose what to fix.** `fix --pick` (or `-i`) lists the vulnerable packages after the
   scan and asks which to fix (`1,3-5`, Enter for all). The rest are listed as skipped in
   the PR and still count as open (exit code 1).
+- **Fix: very slow runs on networks with broken IPv6.** PatchLoop's own calls to PyPI,
+  the npm registry and the KEV / EPSS feeds tried each IPv6 address of a host in turn and
+  waited the full timeout on each before trying IPv4: over a minute per connection to the
+  npm registry. Now, before the first request to a host, PatchLoop races IPv6 against IPv4
+  (IPv6 gets a 250 ms head start, as browsers and curl do) and uses whichever answers.
+  Requests through a proxy are unchanged.
 - **Fix:** `patchloop doctor` on Windows still said Windows was not supported.
 
 ## 0.6.0 (2026-12-12)
