@@ -75,6 +75,29 @@ jobs:
           path: ${{ runner.temp }}/pt/**/logs/
           retention-days: 3
 
+  action:
+    name: The GitHub Action (scan, with job summary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: A vulnerable project to scan
+        run: cp -r tests/fixtures/uv/direct-in-range demo
+      - uses: ./
+        id: scan
+        with:
+          command: scan
+          path: demo
+          min-severity: LOW
+          args: --html scan.html --json scan.json
+      - name: Check the outputs
+        env:
+          CODE: ${{ steps.scan.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "$CODE" = 1  # findings, reported without failing the job
+          grep -q CVE-2024-22195 scan.html
+          python3 -c "import json; assert json.load(open('scan.json'))['findings']"
+
   docs:
     name: Docs build (published on release)
     runs-on: ubuntu-latest

@@ -38,8 +38,10 @@ def _plural(n: int, word: str, many: str | None = None) -> str:
     return f"{n} {word if n == 1 else (many or word + 's')}"
 
 
-def _advisory(f: Finding) -> str:
-    sev = "" if f.severity is Severity.UNKNOWN else f" ({f.severity.value.lower()})"
+def _advisory(f: Finding, *, with_severity: bool = True) -> str:
+    sev = ""
+    if with_severity and f.severity is not Severity.UNKNOWN:
+        sev = f" ({f.severity.value.lower()})"
     kev = " **KEV**" if f.in_kev else ""
     epss = f" EPSS {f.epss:.0%}" if f.epss is not None and f.epss >= 0.1 else ""
     return f"[{f.advisory_id}]({_OSV}{f.advisory_id}){sev}{kev}{epss}"
@@ -147,7 +149,10 @@ def title(report: RunReport, project_rel: str = "") -> str:
     return f"PatchLoop: fix {count}{where} ({names})"
 
 
-def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = True) -> str:
+def body(
+    data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = True, for_pr: bool = True
+) -> str:
+    """The PR description; ``for_pr=False`` words it as a run report (CI job summary)."""
     report = data.report
     by_key = {f.key: f for f in [*report.findings_after, *report.findings_before]}
     groups: dict[FixStatus, list[FixResult]] = defaultdict(list)
@@ -166,16 +171,19 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
     not_fixed = sum(len(groups[s]) for s in not_fixed_statuses)
     pkgs = {by_key[r.finding_key].package.lower() for r in [*validated, *untested]}
 
-    out = [
-        MARKER,
-        f"This PR fixes **{_plural(fixed_total, 'vulnerability', 'vulnerabilities')}** in "
-        f"{_plural(len(pkgs), 'package')}. It changes only `{data.manifest}` and the lockfile.",
-    ]
-    if not_fixed:
-        out.append(
-            f"{_plural(not_fixed, 'other finding')} could not be fixed here; each is listed "
-            "below with the reason."
-        )
+    out: list[str] = []  # the job summary (for_pr=False) states the counts itself
+    if for_pr:
+        out += [
+            MARKER,
+            f"This PR fixes **{_plural(fixed_total, 'vulnerability', 'vulnerabilities')}** "
+            f"in {_plural(len(pkgs), 'package')}. It changes only `{data.manifest}` and the "
+            "lockfile.",
+        ]
+        if not_fixed:
+            out.append(
+                f"{_plural(not_fixed, 'other finding')} could not be fixed here; each is "
+                "listed below with the reason."
+            )
 
     fixed_header = ["Package", "Change", "Advisories", "How"]
     if validated:
@@ -237,12 +245,16 @@ def body(data: BodyInput, *, max_rows: int | None = None, with_skipped: bool = T
 
     tools = ", ".join(f"{k} {v}" for k, v in sorted(report.tool_versions.items()))
     sha = (report.commit_sha or "")[:8]
+    rebuilt = (
+        " This branch is rebuilt on every run; push your own changes to a different branch."
+        if for_pr
+        else ""
+    )
     out += [
         "",
         "---",
         f"<sub>PatchLoop {__version__} · run `{report.run_id}` · base `{data.base_ref}` @ "
-        f"`{sha}`{' · ' + tools if tools else ''}. This branch is rebuilt on every run; "
-        "push your own changes to a different branch.</sub>",
+        f"`{sha}`{' · ' + tools if tools else ''}.{rebuilt}</sub>",
     ]
     return "\n".join(out) + "\n"
 

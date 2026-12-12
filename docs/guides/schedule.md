@@ -62,6 +62,8 @@ or open the **Actions** tab on GitHub, pick **PatchLoop**, and click **Run workf
   PRs, create a fine-grained personal access token (or a GitHub App token) with *Contents*
   and *Pull requests* write access, save it as a repository secret named
   `PATCHLOOP_TOKEN`, and add `token: ${{ secrets.PATCHLOOP_TOKEN }}` to the workflow (below).
+- Each run's page on GitHub (**Actions** tab → the run) shows a summary: the PR, what was
+  fixed, and what is still open and why. Turn it off with `summary: false`.
 - A job ends green when PatchLoop ran fine, even if some findings couldn't be fixed (they
   are listed in the PR and in a notice). Set `fail-on-findings: true` to make it red instead.
 - Tests run as on your machine: the default test command, or `validate.test` from
@@ -106,6 +108,7 @@ Options for `AyushSingh012/PatchLoop@v0` (all optional):
 | `version` | this action's release | a PatchLoop version from PyPI |
 | `token` | the workflow's token | a token that can push and open PRs (see above) |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
+| `summary` | `true` | show the results on the workflow run's page |
 | `osv-scanner-version` | `2.7.1` | the osv-scanner release to install |
 
 The job installs PatchLoop and osv-scanner, plus Poetry or pnpm/yarn when the project needs

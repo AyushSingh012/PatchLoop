@@ -80,6 +80,8 @@ workspace root covers them (see [Workspaces and monorepos](workspaces.md)).
 
 - `--json report.json` writes one file listing every project.
 - `--sarif report.sarif` writes one SARIF file with a run per project.
+- `--html report.html` writes one page: an overview table, then a section per project.
+- `--summary FILE` adds the same overview, with details per project, as Markdown.
 - Exit code: **2** if any project failed, else **1** if findings remain anywhere, else **0**.
 - `--image`, `--build` and `--import` work on one project at a time.
 

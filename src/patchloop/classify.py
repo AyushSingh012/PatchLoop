@@ -14,6 +14,8 @@ from patchloop.models import (
 )
 from patchloop.plan import Plan
 
+NOT_PICKED = "not picked this run (--pick)"
+
 
 def same_issue(a: Finding, b: Finding) -> bool:
     """Same package and overlapping advisory IDs. The version is deliberately ignored."""
@@ -42,6 +44,7 @@ def classify(
     tests_ran: bool,
     *,
     after_all: list[Finding] | None = None,
+    not_picked: list[Finding] | None = None,
 ) -> list[FixResult]:
     """``after_*`` must already exclude findings the lockfile now fixes (fixed_in_source)."""
     results: list[FixResult] = []
@@ -60,7 +63,9 @@ def classify(
                 note=f"ignored in config until {rule.expires}: {rule.reason}",
             )
         )
-    for f in below_threshold:
+    left_out = [(f, "below the threshold", "below severity threshold") for f in below_threshold]
+    left_out += [(f, "not picked", NOT_PICKED) for f in not_picked or []]
+    for f, why, skip_note in left_out:
         up = applied.get(normalize_package(f.package, f.ecosystem))
         rode = up is not None and f.key in up.finding_keys
         if rode and not any(same_issue(f, a) for a in after_everything):
@@ -69,15 +74,11 @@ def classify(
                     finding_key=f.key,
                     status=fixed_status,
                     upgrade=up,
-                    note="below the threshold; fixed by the same upgrade",
+                    note=f"{why}; fixed by the same upgrade",
                 )
             )
         else:
-            results.append(
-                FixResult(
-                    finding_key=f.key, status=FixStatus.SKIPPED, note="below severity threshold"
-                )
-            )
+            results.append(FixResult(finding_key=f.key, status=FixStatus.SKIPPED, note=skip_note))
 
     for f in shown:
         pkg = normalize_package(f.package, f.ecosystem)

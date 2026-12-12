@@ -23,6 +23,7 @@ from patchloop.github import GitHubError
 from patchloop.hints import hint_for
 from patchloop.images import ImageScanError, parse_scanners
 from patchloop.models import ExitCode, Severity
+from patchloop.pick import Picker, terminal_picker
 from patchloop.report.console import (
     FixRow,
     ScanRow,
@@ -32,9 +33,11 @@ from patchloop.report.console import (
     render_scan,
     render_scan_summary,
 )
+from patchloop.report.html import fix_html, scan_html, write_html
 from patchloop.report.json_out import scan_payload, write_scan_json
 from patchloop.report.sarif import build_sarif, remaining, write_sarif
 from patchloop.report.sarif import merge as merge_sarif
+from patchloop.report.summary import append_summary, fix_summary, scan_summary
 from patchloop.runner import FixError, run_fix
 from patchloop.scanner import resolve_imports, run_scan
 from patchloop.schedule import (
@@ -147,6 +150,18 @@ BuildArgOpt = Annotated[
         help="NAME=VALUE or NAME (value from the environment). Never logged. Repeatable.",
     ),
 ]
+HtmlOpt = Annotated[
+    Path | None,
+    typer.Option("--html", dir_okay=False, help="Write an HTML report to read or share."),
+]
+SummaryOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--summary",
+        dir_okay=False,
+        help="Add a Markdown summary to this file, e.g. $GITHUB_STEP_SUMMARY in GitHub Actions.",
+    ),
+]
 MinSeverityOpt = Annotated[
     str | None,
     typer.Option(
@@ -200,11 +215,6 @@ def _exit_on_sigterm(signum: int, frame: object) -> NoReturn:
 def doctor_cmd(path: PathArg = Path(), config: ConfigOpt = None) -> None:
     """Check that the tools PatchLoop needs are installed, and how to install any missing."""
     cfg = _load_config_or_exit(path, config)
-    if sys.platform == "win32":
-        err_console.print(
-            "[yellow]Windows is not supported; run PatchLoop inside WSL "
-            "(https://learn.microsoft.com/windows/wsl/install).[/yellow]"
-        )
     results = doctor.run_checks(gh_user=cfg.pr.gh_user)
     table = Table(title="patchloop doctor", show_lines=False)
     table.add_column("Tool")
@@ -348,6 +358,34 @@ def _project_config(path: Path, file: Path | None, min_severity: str | None) -> 
     return with_min_severity(load_config(path, file), min_severity)
 
 
+def _scan_reports(rows: list[ScanRow], html_out: Path | None, summary_out: Path | None) -> None:
+    if html_out is not None:
+        write_html(scan_html(rows), html_out)
+        console.print(f"HTML report: {html_out}")
+    if summary_out is not None:
+        append_summary(scan_summary(rows), summary_out)
+
+
+def _fix_reports(rows: list[FixRow], html_out: Path | None, summary_out: Path | None) -> None:
+    if html_out is not None:
+        write_html(fix_html(rows), html_out)
+        console.print(f"HTML report: {html_out}")
+    if summary_out is not None:
+        append_summary(fix_summary(rows), summary_out)
+
+
+def _can_prompt() -> bool:
+    return sys.stdin.isatty()
+
+
+def _picker(pick: bool) -> Picker | None:
+    if not pick:
+        return None
+    if not _can_prompt():
+        _fail("--pick asks in the terminal, so it can't run in CI or with piped input")
+    return terminal_picker(console)
+
+
 def _scan_many(
     targets: list[Target],
     severity: str | None,
@@ -355,6 +393,8 @@ def _scan_many(
     config: Path | None,
     json_out: Path | None,
     sarif_out: Path | None,
+    html_out: Path | None,
+    summary_out: Path | None,
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[ScanRow] = []
@@ -385,6 +425,7 @@ def _scan_many(
                 payloads.append(build_sarif(r.result.shown, lock, lockfile_uri(lock)))
         write_sarif(merge_sarif(payloads), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
+    _scan_reports(rows, html_out, summary_out)
     raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
 
 
@@ -395,10 +436,13 @@ def _fix_many(
     config: Path | None,
     json_out: Path | None,
     sarif_out: Path | None,
+    html_out: Path | None,
+    summary_out: Path | None,
     *,
     dry_run: bool,
     no_push: bool,
     keep_worktree: bool,
+    pick: Picker | None,
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[FixRow] = []
@@ -409,6 +453,7 @@ def _fix_many(
             outcome = run_fix(
                 t.path, cfg, only, dry_run=dry_run, push_pr=not no_push,
                 keep_worktree=keep_worktree, imports=resolve_imports(t.path, cfg, None),
+                pick=pick,
             )  # fmt: skip
         except _STOPS as exc:
             err_console.print(f"[red]Error:[/red] {exc}", highlight=False)
@@ -447,6 +492,7 @@ def _fix_many(
             payloads.append(build_sarif(still_open, lock, lockfile_uri(lock), statuses))
         write_sarif(merge_sarif(payloads), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
+    _fix_reports(rows, html_out, summary_out)
     raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
 
 
@@ -457,6 +503,7 @@ def _fix_many(
         "  patchloop scan                       HIGH and CRITICAL findings in this folder\n\n"
         "  patchloop scan --min-severity LOW    every finding\n\n"
         "  patchloop scan apps/web --json r.json\n\n"
+        "  patchloop scan --html report.html    a page to read in a browser or share\n\n"
         "  patchloop scan --image myapp:latest  also scan a container image\n\n"
         "  patchloop scan                       in a folder of repos: every project in it\n\n"
         "  patchloop scan server client         just these project folders\n\n"
@@ -479,13 +526,17 @@ def scan_cmd(
     config: ConfigOpt = None,
     json_out: Annotated[Path | None, typer.Option("--json", help="Write a JSON report.")] = None,
     sarif_out: Annotated[Path | None, typer.Option("--sarif", help="Write a SARIF report.")] = None,
+    html_out: HtmlOpt = None,
+    summary_out: SummaryOpt = None,
 ) -> None:
     """Show which dependencies are vulnerable. Changes nothing."""
     targets = _targets(paths, all_projects, skip, expand=True)
     if len(targets) > 1:
         if imports or image or build or dockerfile or build_arg:
             _fail("--import, --image and --build work on one project at a time")
-        _scan_many(targets, severity, min_severity, config, json_out, sarif_out)
+        _scan_many(
+            targets, severity, min_severity, config, json_out, sarif_out, html_out, summary_out
+        )
     path = targets[0].path
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
@@ -510,6 +561,7 @@ def scan_cmd(
         lock = result.project.lockfile
         write_sarif(build_sarif(result.shown, lock, lockfile_uri(lock)), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
+    _scan_reports([ScanRow(result.project.root.name, result)], html_out, summary_out)
     if result.shown:
         raise typer.Exit(ExitCode.FINDINGS_REMAIN)
 
@@ -521,6 +573,7 @@ def scan_cmd(
         "  patchloop fix --dry-run   show the planned upgrades; change nothing\n\n"
         "  patchloop fix --no-push   upgrade, test, rescan; commit to a local branch only\n\n"
         "  patchloop fix             the same, then open or update the pull request\n\n"
+        "  patchloop fix --pick      choose which vulnerable packages to fix\n\n"
         "  patchloop fix backend     a project in a subfolder (each folder gets its own PR)\n\n"
         "  patchloop fix --all       every project in the folder, one PR each\n\n"
         "  patchloop fix --all --skip legacy   all but some\n\n"
@@ -558,15 +611,22 @@ def fix_cmd(
     sarif_out: Annotated[
         Path | None, typer.Option("--sarif", help="Write the findings still open as SARIF.")
     ] = None,
+    html_out: HtmlOpt = None,
+    summary_out: SummaryOpt = None,
+    pick: Annotated[
+        bool,
+        typer.Option("--pick", "-i", help="Choose in the terminal which packages to fix."),
+    ] = False,
 ) -> None:
     """Upgrade vulnerable dependencies, run your tests, rescan, and open one PR."""
     targets = _targets(paths, all_projects, skip, expand=False)
+    picker = _picker(pick)
     if len(targets) > 1:
         if imports or image or build or dockerfile or build_arg:
             _fail("--import, --image and --build work on one project at a time")
         _fix_many(
-            targets, severity, min_severity, config, json_out, sarif_out,
-            dry_run=dry_run, no_push=no_push, keep_worktree=keep_worktree,
+            targets, severity, min_severity, config, json_out, sarif_out, html_out, summary_out,
+            dry_run=dry_run, no_push=no_push, keep_worktree=keep_worktree, pick=picker,
         )  # fmt: skip
     path = targets[0].path
     cfg = with_images(
@@ -588,6 +648,7 @@ def fix_cmd(
             keep_worktree=keep_worktree,
             imports=resolve_imports(path, cfg, imports),
             build_args=build_args,
+            pick=picker,
         )
     except (
         DetectError,
@@ -613,6 +674,7 @@ def fix_cmd(
         statuses = {r.finding_key: r for r in report.results}
         write_sarif(build_sarif(still_open, lock, lockfile_uri(lock), statuses), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
+    _fix_reports([FixRow(outcome.display_name or path.name, outcome)], html_out, summary_out)
     raise typer.Exit(outcome.exit_code)
 
 
