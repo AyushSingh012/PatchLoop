@@ -57,6 +57,7 @@ from patchloop.models import (
     ValidationResult,
     normalize_package,
 )
+from patchloop.pick import Picker
 from patchloop.plan import Plan, build_plan
 from patchloop.pr_body import BodyInput, render
 from patchloop.pypi import PyPIIndex, ReleaseIndex
@@ -178,10 +179,12 @@ def run_fix(
     today: date | None = None,
     imports: list[Path] | None = None,
     build_args: dict[str, str] | None = None,
+    pick: Picker | None = None,
 ) -> FixOutcome:
     """Run the loop; then commit and open or update the PR (``push_pr``) or a local branch.
 
-    ``host`` is where the PR lives; by default gh on the repo behind ``origin``.
+    ``host`` is where the PR lives; by default gh on the repo behind ``origin``. ``pick``
+    chooses, after the first scan, which findings this run fixes.
     """
     origin = detect_project(path, base_branch=cfg.pr.base_branch)
     prune_runs()
@@ -205,7 +208,7 @@ def run_fix(
         try:
             outcome = _fix_in_worktree(
                 wt, cfg, only, run_id, run_dir, env, started, dry_run, index, today,
-                all_imports, builder,
+                all_imports, builder, pick,
             )  # fmt: skip
         finally:
             if builder is not None:
@@ -363,6 +366,7 @@ def _fix_in_worktree(
     today: date | None,
     imports: list[Path],
     builder: ImageBuilder | None = None,
+    pick: Picker | None = None,
 ) -> FixOutcome:
     project = detect_project(wt.project_dir, base_branch=cfg.pr.base_branch)
     project.commit_sha = wt.commit_sha
@@ -371,6 +375,10 @@ def _fix_in_worktree(
         project, cfg, run_id, run_dir / "raw-before", only, today=today,
         imports=[*imports, *built_before],
     )  # fmt: skip
+    if pick is not None and before.shown:
+        chosen = {f.key for f in pick(list(before.shown))}
+        before.not_picked = [f for f in before.shown if f.key not in chosen]
+        before.shown = [f for f in before.shown if f.key in chosen]
     graph = load_graph(project)
     pip = project.manager == "pip"
     manifests = pipreqs.files(project.root) if pip else project.manifests()
@@ -404,7 +412,7 @@ def _fix_in_worktree(
             project.lockfile,
             index or (NpmIndex(names=js_lock.names) if js_lock else PyPIIndex()),
             cfg.allow_major_upgrades,
-            extras=before.below_threshold,
+            extras=[*before.below_threshold, *before.not_picked],
             registry=registry,
             manifest_allows=allows_all,
         )
@@ -522,6 +530,7 @@ def _fix_in_worktree(
             [f for f in after.shown if f.key in present_keys],
             tests_ran=validator.tests_enabled,
             after_all=present,
+            not_picked=before.not_picked,
         )
         more = _avoid_introduced(results, after.findings, kept) if round_no == 1 else []
         if not more:
@@ -549,5 +558,8 @@ def _fix_in_worktree(
         final=final,
     )
     outcome.exit_code = exit_code(results)
+    left_for_later = {f.key for f in before.not_picked}
+    if any(r.status is FixStatus.SKIPPED and r.finding_key in left_for_later for r in results):
+        outcome.exit_code = ExitCode.FINDINGS_REMAIN  # not picked, so still open
     (run_dir / "report.json").write_text(outcome.report.model_dump_json(indent=2), "utf-8")
     return outcome

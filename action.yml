@@ -37,6 +37,9 @@ inputs:
   fail-on-findings:
     description: Fail the job when vulnerabilities remain after the run.
     default: "false"
+  summary:
+    description: Show the results on the workflow run's page (the job summary).
+    default: "true"
 
 outputs:
   exit-code:
@@ -92,6 +95,7 @@ runs:
         MIN_SEVERITY: ${{ inputs.min-severity }}
         EXTRA_ARGS: ${{ inputs.args }}
         FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        SUMMARY: ${{ inputs.summary }}
       run: |
         set +e  # GitHub runs bash with -e; PatchLoop's exit code is handled below
         set -uo pipefail
@@ -105,9 +109,21 @@ runs:
           read -r -a extra <<< "$EXTRA_ARGS"
           cmd+=("${extra[@]}")
         fi
+        summary=""
+        if [ "$SUMMARY" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          summary="$GITHUB_STEP_SUMMARY"
+          cmd+=(--summary "$summary")
+          before=$(wc -c < "$summary" 2>/dev/null || echo 0)
+        fi
         "${cmd[@]}"
         code=$?
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ -n "$summary" ] && [ "$code" = 2 ] \
+          && [ "$(wc -c < "$summary" 2>/dev/null || echo 0)" = "$before" ]; then
+          printf '## PatchLoop %s: stopped with an error\n\n%s\n' "$COMMAND" \
+            "See the log of the \"Run PatchLoop\" step for the error and how to fix it." \
+            >> "$summary"
+        fi
         if [ "$code" = 1 ] && [ "$FAIL_ON_FINDINGS" != "true" ]; then
           echo "::notice::Vulnerabilities remain that PatchLoop could not fix; see the log or PR."
           exit 0

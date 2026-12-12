@@ -77,6 +77,8 @@ class ScanResult:
     tool_versions: dict[str, str] = field(default_factory=dict)
     imports: list[Path] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    not_picked: list[Finding] = field(default_factory=list)
+    """`fix --pick`: findings at or above the threshold left out of this run."""
 
 
 def _matching_rule(f: Finding, rules: list[IgnoreRule]) -> IgnoreRule | None:

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Results on the workflow run's page.** The GitHub Action now writes a job summary: the
+  PR, what was fixed, what is still open and why, and test results. On by default; turn it
+  off with `summary: false`. Outside the action, `--summary FILE` writes the same Markdown.
+- **HTML report.** `scan --html report.html` and `fix --html report.html` write one page to
+  read in a browser or share: counts by severity, every finding with a link to its
+  advisory, and after `fix` what happened to each one and why. Self-contained (no scripts,
+  nothing loaded from the internet), light and dark mode. With several projects it starts
+  with an overview.
+- **Choose what to fix.** `fix --pick` (or `-i`) lists the vulnerable packages after the
+  scan and asks which to fix (`1,3-5`, Enter for all). The rest are listed as skipped in
+  the PR and still count as open (exit code 1).
+- **Fix:** `patchloop doctor` on Windows still said Windows was not supported.
+
 ## 0.6.0 (2026-12-12)
 
 - **Windows support.** PatchLoop now runs natively on Windows 10 / 11 (PowerShell), no

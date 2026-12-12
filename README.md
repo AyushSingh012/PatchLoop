@@ -70,6 +70,7 @@ patchloop scan                 # what is vulnerable; changes nothing
 patchloop fix --dry-run        # which upgrades it would make; changes nothing
 patchloop fix --no-push        # the whole loop, committed to a local branch only
 patchloop fix                  # the whole loop, then opens or updates the PR
+patchloop fix --pick           # choose which vulnerable packages to fix this time
 ```
 
 `--no-push` is the safe way to try it: it commits to the local branch
@@ -369,6 +370,7 @@ Inputs (all optional):
 | `version` | newest | PatchLoop version from PyPI |
 | `token` | `GITHUB_TOKEN` | see below |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
+| `summary` | `true` | show the results on the workflow run's page |
 
 The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when the project needs
 them; uv, Node and git are already on GitHub's runners. Your tests run as usual
@@ -381,9 +383,17 @@ or a GitHub App token with `contents` and `pull-requests` write access:
 
 ## Output files
 
-`scan` and `fix` take `--json FILE` and `--sarif FILE`. The SARIF file (2.1.0) points each
-finding at the package's line in the lockfile, for GitHub code scanning; after `fix` it lists
-only what is still open.
+`scan` and `fix` take:
+
+- `--html FILE`: one self-contained page to read in a browser or share: counts by severity,
+  every finding with a link to its advisory, and after `fix` what happened to each one and
+  why. No scripts and nothing loaded from the internet; failing tests by name only.
+- `--summary FILE`: adds a Markdown summary to FILE. In GitHub Actions,
+  `--summary "$GITHUB_STEP_SUMMARY"` shows it on the run's page (the action does this by
+  default).
+- `--json FILE` and `--sarif FILE`. The SARIF file (2.1.0) points each finding at the
+  package's line in the lockfile, for GitHub code scanning; after `fix` it lists only what
+  is still open.
 
 ## Using it from Python
 
