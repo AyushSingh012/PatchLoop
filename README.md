@@ -54,6 +54,9 @@ pages. On Windows (PowerShell):
 | `node` + npm | `winget install OpenJS.NodeJS.LTS` (pnpm: `corepack enable pnpm`) |
 | `poetry` | `pipx install poetry` |
 
+Step-by-step guides: [macOS](setup-guides/patchloop-mac-setup-guide.md) ·
+[Windows](setup-guides/patchloop-windows-setup-guide.md).
+
 Then check everything at once (it shows the install command for anything missing):
 
 ```sh
