@@ -76,8 +76,11 @@ jobs:
           retention-days: 3
 
   action:
-    name: The GitHub Action (scan, with job summary)
+    name: The GitHub Action (scan, job summary, sending results)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # results-url proves the origin with the job's OIDC token
     steps:
       - uses: actions/checkout@v7
       - name: A vulnerable project to scan
@@ -96,7 +99,24 @@ jobs:
           set -euo pipefail
           test "$CODE" = 1  # findings, reported without failing the job
           grep -q CVE-2024-22195 scan.html
-          python3 -c "import json; assert json.load(open('scan.json'))['findings']"
+          python3 -c "import json; d = json.load(open('scan.json')); assert d['schema_version'] == 1 and d['projects'][0]['scan']['findings']"
+      - name: A receiver for the results (one request, then it exits)
+        run: |
+          python3 scripts/results_receiver.py 8765 received.json "$GITHUB_REPOSITORY" &
+          sleep 1
+      - uses: ./
+        id: send
+        with:
+          command: scan
+          path: demo
+          min-severity: LOW
+          summary: "false"
+          results-url: http://127.0.0.1:8765/results
+      - name: Check the results arrived, with a valid token
+        run: |
+          set -euo pipefail
+          cat received.json
+          python3 -c "import json; r = json.load(open('received.json')); assert r['ok'] and r['kind'] == 'scan' and r['findings'], r"
 
   docs:
     name: Docs build (published on release)

@@ -1,0 +1,1013 @@
+{
+  "$defs": {
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "advisory_id": {
+          "title": "Advisory Id",
+          "type": "string"
+        },
+        "affected_ranges": {
+          "items": {
+            "$ref": "#/$defs/VersionRange"
+          },
+          "title": "Affected Ranges",
+          "type": "array"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "cvss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cvss"
+        },
+        "dependency_paths": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Dependency Paths",
+          "type": "array"
+        },
+        "dev_only": {
+          "default": false,
+          "title": "Dev Only",
+          "type": "boolean"
+        },
+        "ecosystem": {
+          "title": "Ecosystem",
+          "type": "string"
+        },
+        "epss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Epss"
+        },
+        "fixed_in_source": {
+          "default": false,
+          "title": "Fixed In Source",
+          "type": "boolean"
+        },
+        "fixed_versions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fixed Versions",
+          "type": "array"
+        },
+        "in_kev": {
+          "default": false,
+          "title": "In Kev",
+          "type": "boolean"
+        },
+        "in_lockfile": {
+          "default": true,
+          "title": "In Lockfile",
+          "type": "boolean"
+        },
+        "installed_version": {
+          "title": "Installed Version",
+          "type": "string"
+        },
+        "is_direct": {
+          "default": false,
+          "title": "Is Direct",
+          "type": "boolean"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "package": {
+          "title": "Package",
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "UNKNOWN"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceHit"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "advisory_id",
+        "aliases",
+        "ecosystem",
+        "package",
+        "installed_version"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "FixResult": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_key": {
+          "title": "Finding Key",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/FixStatus"
+        },
+        "upgrade": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Upgrade"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "finding_key",
+        "status"
+      ],
+      "title": "FixResult",
+      "type": "object"
+    },
+    "FixSection": {
+      "additionalProperties": false,
+      "properties": {
+        "changed_files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Changed Files",
+          "type": "array"
+        },
+        "dry_run": {
+          "default": false,
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Plan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pull_request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullRequestInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "test_runs": {
+          "default": 0,
+          "title": "Test Runs",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "title": "FixSection",
+      "type": "object"
+    },
+    "FixStatus": {
+      "enum": [
+        "FIXED_AND_VALIDATED",
+        "FIXED_NOT_TESTED",
+        "FIXED_BUT_TESTS_FAILED",
+        "STILL_PRESENT",
+        "NO_SAFE_FIX",
+        "FIXED_IN_SOURCE",
+        "OUT_OF_SCOPE",
+        "INTRODUCED",
+        "SKIPPED",
+        "ERROR"
+      ],
+      "title": "FixStatus",
+      "type": "string"
+    },
+    "GitHubContext": {
+      "additionalProperties": false,
+      "description": "Where the run happened, when it ran in GitHub Actions (from the runner's variables).",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repository"
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repository Id"
+        },
+        "run_attempt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Attempt"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "server_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server Url"
+        },
+        "sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        }
+      },
+      "title": "GitHubContext",
+      "type": "object"
+    },
+    "IgnoredFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_key": {
+          "title": "Finding Key",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_key",
+        "rule",
+        "reason"
+      ],
+      "title": "IgnoredFinding",
+      "type": "object"
+    },
+    "Plan": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Blocked",
+          "type": "object"
+        },
+        "no_fix": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "No Fix",
+          "type": "object"
+        },
+        "upgrades": {
+          "items": {
+            "$ref": "#/$defs/Upgrade"
+          },
+          "title": "Upgrades",
+          "type": "array"
+        }
+      },
+      "title": "Plan",
+      "type": "object"
+    },
+    "ProjectResult": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit Sha"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "fix": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FixSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "lockfile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lockfile"
+        },
+        "manager": {
+          "anyOf": [
+            {
+              "enum": [
+                "uv",
+                "poetry",
+                "pip",
+                "npm",
+                "pnpm",
+                "yarn"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manager"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "scan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScanSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tool Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "exit_code"
+      ],
+      "title": "ProjectResult",
+      "type": "object"
+    },
+    "PullRequestInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "created",
+            "updated",
+            "unchanged",
+            "local",
+            "none"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "branch": {
+          "default": "",
+          "title": "Branch",
+          "type": "string"
+        },
+        "commit_sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit Sha"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "PullRequestInfo",
+      "type": "object"
+    },
+    "RunReport": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValidationResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "commit_sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commit Sha"
+        },
+        "final": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValidationResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "findings_after": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings After",
+          "type": "array"
+        },
+        "findings_before": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings Before",
+          "type": "array"
+        },
+        "pr_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pr Url"
+        },
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/FixResult"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "tool_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tool Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "run_id",
+        "repo",
+        "commit_sha",
+        "started_at"
+      ],
+      "title": "RunReport",
+      "type": "object"
+    },
+    "ScanSection": {
+      "additionalProperties": false,
+      "properties": {
+        "below_threshold": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Below Threshold",
+          "type": "array"
+        },
+        "expired_ignore_rules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expired Ignore Rules",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "ignored": {
+          "items": {
+            "$ref": "#/$defs/IgnoredFinding"
+          },
+          "title": "Ignored",
+          "type": "array"
+        },
+        "not_picked": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Picked",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "title": "ScanSection",
+      "type": "object"
+    },
+    "Severity": {
+      "enum": [
+        "UNKNOWN",
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "SourceHit": {
+      "additionalProperties": false,
+      "description": "One scanner's report of a finding.",
+      "properties": {
+        "fixed_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixed Version"
+        },
+        "installed_version": {
+          "title": "Installed Version",
+          "type": "string"
+        },
+        "raw_id": {
+          "title": "Raw Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "UNKNOWN"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "default": "source",
+          "title": "Target",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "tool_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Version"
+        }
+      },
+      "required": [
+        "source",
+        "tool",
+        "raw_id",
+        "installed_version"
+      ],
+      "title": "SourceHit",
+      "type": "object"
+    },
+    "Upgrade": {
+      "additionalProperties": false,
+      "description": "One planned package change.",
+      "properties": {
+        "finding_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Finding Keys",
+          "type": "array"
+        },
+        "from_version": {
+          "title": "From Version",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "lock-upgrade",
+            "raise-bound",
+            "parent-upgrade",
+            "override",
+            "poetry-update",
+            "poetry-add"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "package": {
+          "title": "Package",
+          "type": "string"
+        },
+        "parents": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parents",
+          "type": "array"
+        },
+        "to_version": {
+          "title": "To Version",
+          "type": "string"
+        },
+        "unfixed_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unfixed Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "package",
+        "from_version",
+        "to_version",
+        "method",
+        "finding_keys"
+      ],
+      "title": "Upgrade",
+      "type": "object"
+    },
+    "ValidationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "failed_tests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Tests",
+          "type": "array"
+        },
+        "log_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Log Path"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passed"
+        },
+        "ran": {
+          "title": "Ran",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ran"
+      ],
+      "title": "ValidationResult",
+      "type": "object"
+    },
+    "VersionRange": {
+      "additionalProperties": false,
+      "description": "One affected interval from an advisory: introduced <= v < fixed (or <= last_affected).",
+      "properties": {
+        "fixed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixed"
+        },
+        "introduced": {
+          "default": "0",
+          "title": "Introduced",
+          "type": "string"
+        },
+        "last_affected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Affected"
+        }
+      },
+      "title": "VersionRange",
+      "type": "object"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/AyushSingh012/PatchLoop/main/schema/results-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "exit_code": {
+      "title": "Exit Code",
+      "type": "integer"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "github": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GitHubContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "kind": {
+      "enum": [
+        "scan",
+        "fix"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "patchloop_version": {
+      "title": "Patchloop Version",
+      "type": "string"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/$defs/ProjectResult"
+      },
+      "title": "Projects",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "patchloop_version",
+    "generated_at",
+    "exit_code",
+    "projects"
+  ],
+  "title": "Results",
+  "type": "object"
+}

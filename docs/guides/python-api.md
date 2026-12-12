@@ -45,7 +45,17 @@ from the project folder or passed as `config=` (a dict or a `Config`), plus:
 | `build_args` | build-arg names (values from the environment); needs `build=True` |
 | `dry_run` | `fix` only: plan, change nothing |
 
-They return the same objects the CLI writes to `--json`, and print nothing.
+They return the objects the CLI works with, and print nothing. To get the
+[`--json` document](../results.md) from them:
+
+```python
+from patchloop import scan
+from patchloop.report.console import ScanRow
+from patchloop.results import scan_results, to_json
+
+result = scan("path/to/project")
+print(to_json(scan_results([ScanRow("project", result)])))
+```
 
 ## Example: a nightly report over many repos
 

@@ -68,6 +68,7 @@ nav:
       - Workspaces and monorepos: guides/workspaces.md
       - Container images: guides/images.md
       - Use it from Python: guides/python-api.md
+  - Results as JSON (and sending them): results.md
   - Settings (patchloop.yml): configuration.md
   - Command reference: reference.md
   - Troubleshooting: troubleshooting.md

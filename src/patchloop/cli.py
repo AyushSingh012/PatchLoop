@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-import json
+import os
 import signal
 import sys
 from pathlib import Path
@@ -34,10 +34,10 @@ from patchloop.report.console import (
     render_scan_summary,
 )
 from patchloop.report.html import fix_html, scan_html, write_html
-from patchloop.report.json_out import scan_payload, write_scan_json
 from patchloop.report.sarif import build_sarif, remaining, write_sarif
 from patchloop.report.sarif import merge as merge_sarif
 from patchloop.report.summary import append_summary, fix_summary, scan_summary
+from patchloop.results import Results, fix_results, scan_results, to_json, write_results
 from patchloop.runner import FixError, run_fix
 from patchloop.scanner import resolve_imports, run_scan
 from patchloop.schedule import (
@@ -52,6 +52,7 @@ from patchloop.schedule import (
 from patchloop.sources.base import SourceError
 from patchloop.targets import Target, TargetError
 from patchloop.targets import select as select_targets
+from patchloop.upload import UploadError, audience_for, send_results
 from patchloop.worktree import WorktreeError
 
 app = typer.Typer(
@@ -161,6 +162,19 @@ SummaryOpt = Annotated[
         dir_okay=False,
         help="Add a Markdown summary to this file, e.g. $GITHUB_STEP_SUMMARY in GitHub Actions.",
     ),
+]
+SendResultsOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--send-results",
+        metavar="URL",
+        help="Send the results (the --json document) to this URL. GitHub Actions only: "
+        "proves the origin with the job's OIDC token (needs `permissions: id-token: write`).",
+    ),
+]
+JsonOpt = Annotated[
+    Path | None,
+    typer.Option("--json", dir_okay=False, help="Write the results as JSON (schema_version 1)."),
 ]
 MinSeverityOpt = Annotated[
     str | None,
@@ -358,7 +372,51 @@ def _project_config(path: Path, file: Path | None, min_severity: str | None) -> 
     return with_min_severity(load_config(path, file), min_severity)
 
 
-def _scan_reports(rows: list[ScanRow], html_out: Path | None, summary_out: Path | None) -> None:
+def _check_send_results(url: str | None) -> None:
+    """Fail before the run, not after it, when the results couldn't be sent anyway."""
+    if not url:
+        return
+    try:
+        audience_for(url)
+    except UploadError as exc:
+        _fail(exc)
+    if not os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            _fail(
+                "--send-results needs an OIDC token: add `permissions: id-token: write` to "
+                "the workflow (or the job)"
+            )
+        _fail(
+            "--send-results only works in GitHub Actions (it proves the origin with the "
+            "job's OIDC token)"
+        )
+
+
+def _results_out(results: Results, json_out: Path | None, send_to: str | None) -> None:
+    if json_out is not None:
+        write_results(results, json_out)
+        console.print(f"JSON report: {json_out}")
+    if not send_to:
+        return
+    try:
+        send_results(to_json(results), send_to)
+    except UploadError as exc:
+        err_console.print(f"[yellow]Warning:[/yellow] results not sent: {exc}", highlight=False)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=PatchLoop::results not sent: {exc}".replace("\n", " "))
+        return
+    console.print(f"Results sent to {audience_for(send_to)}")
+
+
+def _scan_reports(
+    rows: list[ScanRow],
+    html_out: Path | None,
+    summary_out: Path | None,
+    json_out: Path | None = None,
+    send_to: str | None = None,
+) -> None:
+    if json_out is not None or send_to:
+        _results_out(scan_results(rows), json_out, send_to)
     if html_out is not None:
         write_html(scan_html(rows), html_out)
         console.print(f"HTML report: {html_out}")
@@ -366,7 +424,15 @@ def _scan_reports(rows: list[ScanRow], html_out: Path | None, summary_out: Path 
         append_summary(scan_summary(rows), summary_out)
 
 
-def _fix_reports(rows: list[FixRow], html_out: Path | None, summary_out: Path | None) -> None:
+def _fix_reports(
+    rows: list[FixRow],
+    html_out: Path | None,
+    summary_out: Path | None,
+    json_out: Path | None = None,
+    send_to: str | None = None,
+) -> None:
+    if json_out is not None or send_to:
+        _results_out(fix_results(rows), json_out, send_to)
     if html_out is not None:
         write_html(fix_html(rows), html_out)
         console.print(f"HTML report: {html_out}")
@@ -395,6 +461,7 @@ def _scan_many(
     sarif_out: Path | None,
     html_out: Path | None,
     summary_out: Path | None,
+    send_to: str | None = None,
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[ScanRow] = []
@@ -408,15 +475,6 @@ def _scan_many(
             continue
         rows.append(ScanRow(t.label, result))
     render_scan_summary(rows, console)
-    if json_out is not None:
-        projects = [
-            {"project": r.label, **scan_payload(r.result)}
-            if r.result
-            else {"project": r.label, "error": r.error}
-            for r in rows
-        ]
-        json_out.write_text(json.dumps({"projects": projects}, indent=2) + "\n", "utf-8")
-        console.print(f"JSON report: {json_out}")
     if sarif_out is not None:
         payloads = []
         for r in rows:
@@ -425,7 +483,7 @@ def _scan_many(
                 payloads.append(build_sarif(r.result.shown, lock, lockfile_uri(lock)))
         write_sarif(merge_sarif(payloads), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
-    _scan_reports(rows, html_out, summary_out)
+    _scan_reports(rows, html_out, summary_out, json_out, send_to)
     raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
 
 
@@ -443,6 +501,7 @@ def _fix_many(
     no_push: bool,
     keep_worktree: bool,
     pick: Picker | None,
+    send_to: str | None = None,
 ) -> NoReturn:
     only = parse_severity_option(severity)
     rows: list[FixRow] = []
@@ -466,19 +525,6 @@ def _fix_many(
         rows.append(FixRow(t.label, outcome))
     console.rule("Summary")
     render_fix_summary(rows, console)
-    if json_out is not None:
-        projects = [
-            {
-                "project": r.label,
-                "report": json.loads(r.outcome.report.model_dump_json())
-                if r.outcome and r.outcome.report
-                else None,
-                "error": r.error or None,
-            }
-            for r in rows
-        ]
-        json_out.write_text(json.dumps({"projects": projects}, indent=2) + "\n", "utf-8")
-        console.print(f"JSON report: {json_out}")
     if sarif_out is not None:
         payloads = []
         for r in rows:
@@ -492,7 +538,7 @@ def _fix_many(
             payloads.append(build_sarif(still_open, lock, lockfile_uri(lock), statuses))
         write_sarif(merge_sarif(payloads), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
-    _fix_reports(rows, html_out, summary_out)
+    _fix_reports(rows, html_out, summary_out, json_out, send_to)
     raise typer.Exit(overall_exit_code([r.exit_code for r in rows]))
 
 
@@ -524,19 +570,22 @@ def scan_cmd(
     severity: SeverityOpt = None,
     min_severity: MinSeverityOpt = None,
     config: ConfigOpt = None,
-    json_out: Annotated[Path | None, typer.Option("--json", help="Write a JSON report.")] = None,
+    json_out: JsonOpt = None,
     sarif_out: Annotated[Path | None, typer.Option("--sarif", help="Write a SARIF report.")] = None,
     html_out: HtmlOpt = None,
     summary_out: SummaryOpt = None,
+    send_results_to: SendResultsOpt = None,
 ) -> None:
     """Show which dependencies are vulnerable. Changes nothing."""
+    _check_send_results(send_results_to)
     targets = _targets(paths, all_projects, skip, expand=True)
     if len(targets) > 1:
         if imports or image or build or dockerfile or build_arg:
             _fail("--import, --image and --build work on one project at a time")
         _scan_many(
-            targets, severity, min_severity, config, json_out, sarif_out, html_out, summary_out
-        )
+            targets, severity, min_severity, config, json_out, sarif_out, html_out, summary_out,
+            send_results_to,
+        )  # fmt: skip
     path = targets[0].path
     cfg = with_images(
         with_min_severity(_load_config_or_exit(path, config), min_severity),
@@ -554,14 +603,14 @@ def scan_cmd(
     except (DetectError, SourceError, ImageScanError, BuildError) as exc:
         _fail(exc)
     render_scan(result, console)
-    if json_out is not None:
-        write_scan_json(result, json_out)
-        console.print(f"JSON report: {json_out}")
     if sarif_out is not None:
         lock = result.project.lockfile
         write_sarif(build_sarif(result.shown, lock, lockfile_uri(lock)), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
-    _scan_reports([ScanRow(result.project.root.name, result)], html_out, summary_out)
+    _scan_reports(
+        [ScanRow(result.project.root.name, result)], html_out, summary_out, json_out,
+        send_results_to,
+    )  # fmt: skip
     if result.shown:
         raise typer.Exit(ExitCode.FINDINGS_REMAIN)
 
@@ -605,9 +654,7 @@ def fix_cmd(
     keep_worktree: Annotated[
         bool, typer.Option("--keep-worktree", help="Keep the temporary worktree for inspection.")
     ] = False,
-    json_out: Annotated[
-        Path | None, typer.Option("--json", help="Write the run report as JSON.")
-    ] = None,
+    json_out: JsonOpt = None,
     sarif_out: Annotated[
         Path | None, typer.Option("--sarif", help="Write the findings still open as SARIF.")
     ] = None,
@@ -617,8 +664,10 @@ def fix_cmd(
         bool,
         typer.Option("--pick", "-i", help="Choose in the terminal which packages to fix."),
     ] = False,
+    send_results_to: SendResultsOpt = None,
 ) -> None:
     """Upgrade vulnerable dependencies, run your tests, rescan, and open one PR."""
+    _check_send_results(send_results_to)
     targets = _targets(paths, all_projects, skip, expand=False)
     picker = _picker(pick)
     if len(targets) > 1:
@@ -627,6 +676,7 @@ def fix_cmd(
         _fix_many(
             targets, severity, min_severity, config, json_out, sarif_out, html_out, summary_out,
             dry_run=dry_run, no_push=no_push, keep_worktree=keep_worktree, pick=picker,
+            send_to=send_results_to,
         )  # fmt: skip
     path = targets[0].path
     cfg = with_images(
@@ -664,9 +714,6 @@ def fix_cmd(
         _fail(exc)
     render_fix(outcome, console)
     report = outcome.report
-    if report is not None and json_out is not None:
-        json_out.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
-        console.print(f"JSON report: {json_out}")
     if report is not None and sarif_out is not None and outcome.scan is not None:
         every = {f.key: f for f in [*report.findings_after, *report.findings_before]}
         still_open = remaining(list(every.values()), report.results)
@@ -674,7 +721,10 @@ def fix_cmd(
         statuses = {r.finding_key: r for r in report.results}
         write_sarif(build_sarif(still_open, lock, lockfile_uri(lock), statuses), sarif_out)
         console.print(f"SARIF report: {sarif_out}")
-    _fix_reports([FixRow(outcome.display_name or path.name, outcome)], html_out, summary_out)
+    _fix_reports(
+        [FixRow(outcome.display_name or path.name, outcome)], html_out, summary_out, json_out,
+        send_results_to,
+    )  # fmt: skip
     raise typer.Exit(outcome.exit_code)
 
 

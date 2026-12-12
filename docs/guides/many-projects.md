@@ -78,7 +78,7 @@ workspace root covers them (see [Workspaces and monorepos](workspaces.md)).
 
 ## Reports and exit code
 
-- `--json report.json` writes one file listing every project.
+- `--json report.json` writes one file listing every project (the same [format](../results.md) as for one project).
 - `--sarif report.sarif` writes one SARIF file with a run per project.
 - `--html report.html` writes one page: an overview table, then a section per project.
 - `--summary FILE` adds the same overview, with details per project, as Markdown.
