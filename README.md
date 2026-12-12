@@ -424,8 +424,9 @@ printed.
 
 ## Limits
 
-- macOS, Linux and Windows (Windows 10 / 11, tested in CI; `--build` not yet tested on
-  Windows).
+- macOS, Linux and Windows 10 / 11. CI tests Linux and Windows on every change (Windows
+  with the real package managers too); macOS is tested by hand. `--build` is not yet tested
+  on Windows.
 - PyPI and npm packages only; OS packages in images are reported, not fixed.
 - Python projects need uv.lock, poetry.lock or requirements.txt (a `setup.py`-only project
   is not supported); JavaScript projects need package-lock.json, pnpm-lock.yaml or yarn.lock.

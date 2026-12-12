@@ -64,6 +64,10 @@ Use PowerShell. Install PatchLoop the same way (`pipx install patchloop` or
 Your test commands in `patchloop.yml` can use Windows paths (`pytest tests\unit`).
 [WSL](https://learn.microsoft.com/windows/wsl/install) works too, the same as Linux.
 
+Step-by-step guides, from installing the tools to a first safe run:
+[macOS](https://github.com/AyushSingh012/PatchLoop/blob/main/setup-guides/patchloop-mac-setup-guide.md) ·
+[Windows](https://github.com/AyushSingh012/PatchLoop/blob/main/setup-guides/patchloop-windows-setup-guide.md).
+
 ## 3. Look before you fix
 
 Go to your project folder: the one with `pyproject.toml` and `uv.lock` / `poetry.lock`,

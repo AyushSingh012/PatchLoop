@@ -1,5 +1,11 @@
 # Limits
 
+PatchLoop runs on **macOS, Linux and Windows 10 / 11** (Python 3.12 or newer). Every change
+is tested on Linux and Windows in CI, with the real package managers on Windows too; macOS
+is where it's developed and tested by hand. Step-by-step setup:
+[macOS](https://github.com/AyushSingh012/PatchLoop/blob/main/setup-guides/patchloop-mac-setup-guide.md) ·
+[Windows](https://github.com/AyushSingh012/PatchLoop/blob/main/setup-guides/patchloop-windows-setup-guide.md).
+
 What PatchLoop doesn't do (yet):
 
 - **Windows: `--build`** isn't tested on Windows yet (it needs Docker Desktop with Linux
