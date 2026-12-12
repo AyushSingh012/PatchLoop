@@ -24,7 +24,7 @@ import httpx
 import yaml
 from packaging.version import InvalidVersion, Version
 
-from patchloop import __version__, proc
+from patchloop import net, proc
 from patchloop.js.ranges import allows
 from patchloop.js.registry import REGISTRY
 from patchloop.proc import ToolNotFoundError, ToolTimeoutError
@@ -37,7 +37,7 @@ class YarnPinError(Exception):
 def version_doc(package: str, version: str) -> dict[str, Any]:
     url = f"{REGISTRY}/{quote(package, safe='@')}/{version}"
     try:
-        response = httpx.get(url, timeout=20, headers={"User-Agent": f"patchloop/{__version__}"})
+        response = net.get(url, timeout=20)
         response.raise_for_status()
         data: dict[str, Any] = response.json()
         return data

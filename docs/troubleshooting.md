@@ -77,6 +77,11 @@ common cases:
     slow connection, run it again; or set `osv_offline: false` to query osv.dev online
     instead.
 
+??? question "a run is very slow, mostly waiting on the network"
+    PatchLoop notices when a registry's IPv6 address doesn't answer (some home and office
+    networks have broken IPv6) and uses IPv4 for it instead of waiting. The first run is
+    also slower than later ones: it downloads the vulnerability database (see above).
+
 ??? question "files other than package.json / pyproject.toml and the lockfile changed"
     Your install or test step wrote files into the repo. Add them to `.gitignore`.
 

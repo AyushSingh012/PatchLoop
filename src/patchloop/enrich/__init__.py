@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from patchloop import __version__
+from patchloop import net
 from patchloop.enrich.epss import lookup_epss
 from patchloop.enrich.kev import load_kev
 from patchloop.models import Finding
@@ -42,9 +42,7 @@ def enrich(
         return []
     now = now or datetime.now(UTC)
     own = client is None
-    http = client or httpx.Client(
-        timeout=TIMEOUT_S, headers={"User-Agent": f"patchloop/{__version__}"}
-    )
+    http = client or net.client(TIMEOUT_S)
     warnings: list[str] = []
     try:
         kev, warning = load_kev(http, cache / "kev.json", now)

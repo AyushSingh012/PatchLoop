@@ -16,7 +16,7 @@ from urllib.parse import quote
 import httpx
 from packaging.version import InvalidVersion, Version
 
-from patchloop import __version__
+from patchloop import net
 
 REGISTRY = "https://registry.npmjs.org"
 TIMEOUT_S = 20.0
@@ -45,11 +45,7 @@ class NpmIndex:
     ) -> None:
         self._names = names or {}
         """lower-cased name -> name as written, from the lockfile."""
-        self._client = client or httpx.Client(
-            timeout=TIMEOUT_S,
-            headers={"User-Agent": f"patchloop/{__version__}", "Accept": _ACCEPT},
-            follow_redirects=True,
-        )
+        self._client = client or net.client(TIMEOUT_S, {"Accept": _ACCEPT}, follow_redirects=True)
         self._cache: dict[str, list[str] | None] = {}
 
     def releases(self, package: str) -> list[str] | None:

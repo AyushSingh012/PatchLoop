@@ -6,7 +6,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from patchloop import __version__
+from patchloop import net
 from patchloop.versions import parse, sort_versions
 
 PYPI_JSON = "https://pypi.org/pypi/{name}/json"
@@ -33,9 +33,7 @@ def usable_releases(data: dict[str, Any]) -> list[str]:
 
 class PyPIIndex:
     def __init__(self, client: httpx.Client | None = None) -> None:
-        self._client = client or httpx.Client(
-            timeout=TIMEOUT_S, headers={"User-Agent": f"patchloop/{__version__}"}
-        )
+        self._client = client or net.client(TIMEOUT_S)
         self._cache: dict[str, list[str] | None] = {}
 
     def releases(self, package: str) -> list[str] | None:
