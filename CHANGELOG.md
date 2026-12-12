@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Changed: one JSON format for every run (`--json`).** `scan` and `fix`, with one project
+  or many, now write the same versioned document: `schema_version: 1`, `kind`, the
+  PatchLoop version, the overall exit code, the GitHub Actions run it came from (if any),
+  and a `projects` list. Each project has its scan, and for `fix` the plan, what happened
+  to each finding, the tests and the PR. `fix --dry-run` writes the plan too (it wrote
+  nothing before). Log paths are relative to the run folder and the home folder is written
+  as `~`. The format is published as a JSON Schema (`schema/results-v1.schema.json`), with
+  rules for how it may change. **If you read the old `--json` output, update your reader:**
+  the old layout differed between `scan` and `fix` and between one project and several.
+- **Send results to a web service.** `--send-results URL` (the Action's `results-url`
+  input) sends the same document to a dashboard or other service from GitHub Actions. It
+  needs no secret: the job's GitHub OIDC token proves which repository and run the results
+  come from (the workflow needs `permissions: id-token: write`). A failed send is a warning
+  and doesn't change the exit code. How to receive and check them:
+  [Results as JSON](https://ayushsingh012.github.io/PatchLoop/results/).
 - **Results on the workflow run's page.** The GitHub Action now writes a job summary: the
   PR, what was fixed, what is still open and why, and test results. On by default; turn it
   off with `summary: false`. Outside the action, `--summary FILE` writes the same Markdown.

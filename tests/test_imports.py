@@ -9,7 +9,8 @@ from patchloop.cli import app
 from patchloop.config import Config
 from patchloop.lockgraph import lock_versions
 from patchloop.models import ExitCode
-from patchloop.report.json_out import write_scan_json
+from patchloop.report.console import ScanRow
+from patchloop.results import scan_results, write_results
 from patchloop.scanner import run_scan
 from patchloop.sources.imports import ImportFileError, detect_format, load_import
 from tests.conftest import FIXTURES, TESTS, fake_osv_runner
@@ -97,7 +98,7 @@ def test_secret_findings_are_never_parsed_or_stored(tmp_path: Path) -> None:
         imports=paths,
     )
     out = tmp_path / "report.json"
-    write_scan_json(result, out)
+    write_results(scan_results([ScanRow("demo", result)]), out)
     assert SECRET not in out.read_text("utf-8")
     assert SECRET not in repr(result.findings)
     stored = [p for p in result.raw_dir.rglob("*") if p.is_file()]

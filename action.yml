@@ -40,6 +40,12 @@ inputs:
   summary:
     description: Show the results on the workflow run's page (the job summary).
     default: "true"
+  results-url:
+    description: >-
+      Send the results (JSON, schema_version 1) to this https URL, e.g. a dashboard. The
+      receiver checks the job's GitHub OIDC token, so the workflow needs
+      `permissions: id-token: write`. A failed send is a warning, not a failed job.
+    default: ""
 
 outputs:
   exit-code:
@@ -96,6 +102,7 @@ runs:
         EXTRA_ARGS: ${{ inputs.args }}
         FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
         SUMMARY: ${{ inputs.summary }}
+        RESULTS_URL: ${{ inputs.results-url }}
       run: |
         set +e  # GitHub runs bash with -e; PatchLoop's exit code is handled below
         set -uo pipefail
@@ -109,6 +116,7 @@ runs:
           read -r -a extra <<< "$EXTRA_ARGS"
           cmd+=("${extra[@]}")
         fi
+        if [ -n "$RESULTS_URL" ]; then cmd+=(--send-results "$RESULTS_URL"); fi
         summary=""
         if [ "$SUMMARY" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           summary="$GITHUB_STEP_SUMMARY"

@@ -374,6 +374,7 @@ Inputs (all optional):
 | `token` | `GITHUB_TOKEN` | see below |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
 | `summary` | `true` | show the results on the workflow run's page |
+| `results-url` | | send the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](https://ayushsingh012.github.io/PatchLoop/results/)) |
 
 The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when the project needs
 them; uv, Node and git are already on GitHub's runners. Your tests run as usual
@@ -394,9 +395,14 @@ or a GitHub App token with `contents` and `pull-requests` write access:
 - `--summary FILE`: adds a Markdown summary to FILE. In GitHub Actions,
   `--summary "$GITHUB_STEP_SUMMARY"` shows it on the run's page (the action does this by
   default).
-- `--json FILE` and `--sarif FILE`. The SARIF file (2.1.0) points each finding at the
-  package's line in the lockfile, for GitHub code scanning; after `fix` it lists only what
-  is still open.
+- `--json FILE`: the results as one JSON document with the same layout for `scan` and
+  `fix`, one project or many (`schema_version: 1`,
+  [JSON Schema](schema/results-v1.schema.json)). See
+  [Results as JSON](https://ayushsingh012.github.io/PatchLoop/results/).
+- `--sarif FILE`: SARIF 2.1.0, pointing each finding at the package's line in the lockfile,
+  for GitHub code scanning; after `fix` it lists only what is still open.
+- `--send-results URL`: sends the `--json` document to a web service from GitHub Actions,
+  proving where it came from with the job's OIDC token (no secret to set up).
 
 ## Using it from Python
 
@@ -412,8 +418,9 @@ print(outcome.exit_code, [r.status for r in outcome.report.results])
 ```
 
 Both accept the same settings as `patchloop.yml` (`config=` a dict or `Config`), plus
-`imports=`, `images=`, `scanners=`, `build=` and `build_args=`, and return the same models
-the CLI writes to `--json`. Nothing is printed.
+`imports=`, `images=`, `scanners=`, `build=` and `build_args=`, and return the models
+the CLI works with (`patchloop.results` turns them into the `--json` document). Nothing is
+printed.
 
 ## Limits
 

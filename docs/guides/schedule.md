@@ -109,6 +109,7 @@ Options for `AyushSingh012/PatchLoop@v0` (all optional):
 | `token` | the workflow's token | a token that can push and open PRs (see above) |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
 | `summary` | `true` | show the results on the workflow run's page |
+| `results-url` | | send the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](../results.md)) |
 | `osv-scanner-version` | `2.7.1` | the osv-scanner release to install |
 
 The job installs PatchLoop and osv-scanner, plus Poetry or pnpm/yarn when the project needs

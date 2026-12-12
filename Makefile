@@ -1,4 +1,4 @@
-.PHONY: check lint type test integration github-test fixtures osv-data
+.PHONY: check lint type test integration github-test fixtures osv-data schema
 
 check: lint type test
 
@@ -24,3 +24,7 @@ osv-data:
 
 fixtures:
 	uv run python scripts/regen_fixtures.py
+
+# The results JSON Schema, generated from patchloop/results.py; a test checks it's current.
+schema:
+	uv run python -c "from patchloop.results import schema_text; print(schema_text(), end='')" > schema/results-v1.schema.json

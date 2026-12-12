@@ -94,7 +94,7 @@ def test_cli_scans_every_project_with_a_summary(
     assert result.exit_code == ExitCode.FINDINGS_REMAIN, result.output
     assert "2 projects" in result.output and "transitive" in result.output
     payload = json.loads(out.read_text("utf-8"))
-    assert [p["project"] for p in payload["projects"]] == ["direct-in-range", "transitive"]
+    assert [p["label"] for p in payload["projects"]] == ["direct-in-range", "transitive"]
     skipped = CliRunner().invoke(app, ["scan", "--skip", "direct-in-range"])
     assert "2 projects" not in skipped.output  # one project left: the usual single report
 

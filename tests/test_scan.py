@@ -93,8 +93,9 @@ def test_cli_scan_exit_1_and_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     assert result.exit_code == ExitCode.FINDINGS_REMAIN, result.output
     assert "urllib3" in result.output
     data = json.loads(out.read_text("utf-8"))
-    assert data["project"] == "transitive"
-    assert all(f["package"] == "urllib3" for f in data["findings"])
+    (project,) = data["projects"]
+    assert project["label"] == "transitive"
+    assert all(f["package"] == "urllib3" for f in project["scan"]["findings"])
 
 
 def test_cli_scan_exit_0_when_everything_filtered(monkeypatch: pytest.MonkeyPatch) -> None:
