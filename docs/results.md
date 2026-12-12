@@ -1,7 +1,8 @@
 # Results as JSON, and sending them to a service
 
 `scan` and `fix` can write their results as one JSON document (`--json FILE`), and send the
-same document to a web service from GitHub Actions (`--send-results URL`). This page is
+same document to a web service from GitHub Actions (`--send-results URL`), with live progress
+while the run goes on. This page is
 for anyone reading those results with their own tool, or receiving them.
 
 ## The document
@@ -111,22 +112,83 @@ Things to know:
 - **HTTPS only.** `http://` is allowed only for `localhost` and `127.0.0.1`, for testing.
 - **Size limit:** the compressed document can be up to 4 MB, which fits common serverless
   hosts.
+- **A failed project is still sent.** If a project stops with an error, its entry in the
+  results has `error` set, so a service learns about failed runs too.
+- **`patchloop schedule --results-url URL`** writes a workflow with the input and the
+  permission already in place.
+
+## Live progress
+
+While the run goes on, the same URL also receives small **progress events**, one per step,
+so a service can show what's happening. The terminal (and the Action's log) shows the same
+steps:
+
+```
+Scanning uv.lock…
+2 findings to fix
+3 upgrades to try
+Running the tests before any change…
+Test run 1, with 3 upgrades…
+Test run 2, with 1 upgrade…
+Scanning again to confirm the fixes…
+Committing and opening the pull request…
+```
+
+An event looks like this:
+
+```json
+{
+  "schema_version": 1,
+  "kind": "progress",
+  "command": "fix",
+  "patchloop_version": "0.7.0",
+  "at": "2026-12-13T06:00:41Z",
+  "sequence": 5,
+  "github": {"repository": "owner/repo", "run_id": "1234", "...": "..."},
+  "project": null,
+  "stage": "testing",
+  "message": "Test run 1, with 3 upgrades",
+  "detail": {"attempt": 1, "upgrades": 3}
+}
+```
+
+- **Stages,** in order:
+  - `started`: once per run, with `detail.projects`;
+  - then per project: `scanning`, `scanned` (`findings`, `below_threshold`, `ignored`),
+    `planned` (`upgrades`, `blocked`, `round`), `testing` (`attempt` 0 is the run before any
+    change, then 1, 2…; and `upgrades`), `rescanning`, `publishing`;
+  - last, `finished` or `failed` (`exit_code`; for `failed` the message is the error).
+
+  `scan` sends only `started`, `scanning`, and `finished` or `failed`.
+- **`project`** is the project's label as in the results' `projects[].label`. It's `null`
+  for `started`, and in a run with only one project.
+- **`sequence`** counts from 1 within the run, so you can order events and spot a missing
+  one. The results document, sent last, marks the end of the run.
+- **Best effort:** events aren't retried, and each waits at most 5 seconds. After the first
+  failure PatchLoop stops sending events, warns once at the end, and still sends the
+  results. A slow or broken receiver never slows or fails the run.
+- **Schema:** [`schema/progress-v1.schema.json`](https://github.com/AyushSingh012/PatchLoop/blob/main/schema/progress-v1.schema.json),
+  with the same versioning rules as the results.
 
 ## Receiving results
 
-PatchLoop sends one request:
+PatchLoop sends the progress events, then the results document, each as its own request
+to your URL:
 
 ```
 POST <your URL>
 Authorization: Bearer <GitHub OIDC token>
 Content-Type: application/json
-Content-Encoding: gzip
+Content-Encoding: gzip            (results only; progress events are plain JSON)
 X-PatchLoop-Schema-Version: 1
 
-<the document, gzip-compressed>
+<the document>
 ```
 
-It treats any 2xx answer as success. It retries once on a 5xx answer or a connection error,
+Tell them apart by `kind`: `progress`, or `scan` / `fix` for the results. Every request
+carries a fresh token.
+
+For the results, PatchLoop treats any 2xx answer as success. It retries once on a 5xx answer or a connection error,
 and never on a 4xx. Send a short plain-text reason with a 4xx; PatchLoop shows it in the
 warning.
 
@@ -145,8 +207,9 @@ To trust a request, the receiver checks the token. It's a JWT signed by GitHub:
 6. **The document matches the token:** `github.run_id` and `github.repository` in the
    document equal the token's `run_id` and `repository` claims.
 
-Then decompress the body, read `schema_version`, and refuse versions you don't support.
+Then decompress the body (results only), read `schema_version` and `kind`, and refuse
+versions you don't support.
 
 `scripts/results_receiver.py` in the PatchLoop repo is a small receiver used by CI to test
-this end to end. It checks the claims but **not** the signature, because it uses only the
+this end to end, progress events included. It checks the claims but **not** the signature, because it uses only the
 Python standard library. A real receiver must verify the signature.

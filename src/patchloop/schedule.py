@@ -88,14 +88,26 @@ def _quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def workflow_text(cron: str, project_rel: str = "", min_severity: str | None = None) -> str:
+def workflow_text(
+    cron: str,
+    project_rel: str = "",
+    min_severity: str | None = None,
+    results_url: str | None = None,
+) -> str:
     name = f"PatchLoop ({project_rel})" if project_rel else "PatchLoop"
     inputs = []
     if project_rel:
         inputs.append(f"          path: {_quote(project_rel)}")
     if min_severity:
         inputs.append(f"          min-severity: {min_severity.upper()}")
+    if results_url:
+        inputs.append(f"          results-url: {_quote(results_url)}")
     with_block = ("\n        with:\n" + "\n".join(inputs)) if inputs else ""
+    id_token = (
+        "\n  id-token: write  # proves to the results URL which repo and run the results are from"
+        if results_url
+        else ""
+    )
     return f"""# Written by `patchloop schedule`. Runs PatchLoop {describe(cron)}
 # on GitHub's servers; it opens one PR with the fixes, or updates the open one.
 name: {_quote(name)}
@@ -107,7 +119,7 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
+  pull-requests: write{id_token}
 
 jobs:
   fix:

@@ -22,6 +22,7 @@ from patchloop.build import resolve_build_args
 from patchloop.config import BuildConfig, Config, load_config
 from patchloop.images import parse_scanners
 from patchloop.models import Severity
+from patchloop.progress import Reporter
 from patchloop.runner import FixOutcome, run_fix
 from patchloop.scanner import ScanResult, resolve_imports, run_scan
 
@@ -91,8 +92,11 @@ def fix(
     scanners: str | None = None,
     build: bool = False,
     build_args: list[str] | None = None,
+    progress: Reporter | None = None,
 ) -> FixOutcome:
-    """Upgrade, test, rescan; then open or update the PR (``push``) or commit locally."""
+    """Upgrade, test, rescan; then open or update the PR (``push``) or commit locally.
+
+    ``progress(stage, message, detail)`` is called as each step starts."""
     root = Path(path).resolve()
     cfg = _config(root, config, min_severity, images, scanners, build)
     args = _build_args(cfg, build_args)
@@ -104,6 +108,7 @@ def fix(
         push_pr=push,
         imports=resolve_imports(root, cfg, extra),
         build_args=args,
+        progress=progress,
     )
 
 
