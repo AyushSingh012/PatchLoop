@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-13)
+
+> **Upgrading:** if a script reads PatchLoop's `--json` output, update it. Every run now
+> writes one versioned layout (see "Changed: one JSON format" below and
+> [Results as JSON](https://ayushsingh012.github.io/PatchLoop/results/)). Nothing else
+> needs changing.
 
 - **See each step as it happens.** `fix` used to print nothing until the end. It now shows
   each step: scanning, how many findings and upgrades, each test run, the rescan,
