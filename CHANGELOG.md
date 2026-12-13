@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Docs: Use it from the browser.** A guide to the PatchLoop dashboard
+  (<https://patchloop-ui.vercel.app>): what it does, how it starts runs and receives
+  results, setting it up, and what it keeps. Linked from the README, the home page, the
+  schedule guide and the privacy page.
+
 ## 0.8.0 (2026-12-13)
 
 > **Upgrading:** to start runs by hand with a choice of fix or scan and severity (from the

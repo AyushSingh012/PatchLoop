@@ -35,7 +35,7 @@ Times are in UTC. A project in a subfolder gets its own file
 
 Every PatchLoop workflow can also be started by hand: the **Run workflow** button on the
 repository's Actions tab, `gh workflow run patchloop.yml`, or a dashboard that sends results
-(through GitHub's API). It then asks two things:
+(through GitHub's API), such as the [PatchLoop dashboard](dashboard.md). It then asks two things:
 
 | Input | Choices | Default |
 |---|---|---|
