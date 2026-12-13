@@ -10,8 +10,42 @@ your GitHub repositories without the command line:
   the pull request;
 - follow each repository's open findings **over time**, by severity.
 
+<figure markdown>
+  ![The dashboard: three repositories, two ready to run and one not set up yet, and recent runs with their open findings by severity and how many were fixed.](../images/dashboard/dashboard.webp){ loading=lazy }
+  <figcaption>The dashboard, with the demo's sample data.</figcaption>
+</figure>
+
 **Try the demo first.** <https://patchloop-ui.vercel.app/demo> is the same dashboard with
 sample data. No sign-in is needed, and nothing touches GitHub.
+
+## Runs, results and trends
+
+**Press Run** on a repository, choose scan or fix and the lowest severity, and the run is
+listed at once. Open it to watch each step as it happens; **Stop** cancels it on GitHub.
+
+<figure markdown>
+  ![A fix while it runs: each step as it happens, from scanning to the first test run, with a Stop button.](../images/dashboard/live-run.webp){ loading=lazy }
+  <figcaption>A fix while it runs.</figcaption>
+</figure>
+
+When it ends, a scan lists its findings (with **Fix these** to fix them), and a fix shows
+what happened to each one: fixed with the tests passing, left out because an upgrade broke
+a test, or with no fix released yet. A link opens its pull request.
+
+<figure markdown>
+  ![A finished fix: two vulnerabilities fixed with the tests passing, one upgrade left out because it broke two tests, and the pull request it opened.](../images/dashboard/fix-results.webp){ loading=lazy }
+  <figcaption>A finished fix: what was fixed, what was left out and why, and the pull request.</figcaption>
+</figure>
+
+**Trend** shows a repository's open findings over time, by severity: one column per run,
+with the count now and how it changed. It counts everything each scan found on the default
+branch, whatever the run's severity setting, so a fix shows once its pull request is merged
+and a later run scans again.
+
+<figure markdown>
+  ![A repository's trend: open findings by severity for each run over seven weeks, from six down to five, with one new critical in the latest scan.](../images/dashboard/trend.webp){ loading=lazy }
+  <figcaption>A repository's trend.</figcaption>
+</figure>
 
 ## How it works
 
