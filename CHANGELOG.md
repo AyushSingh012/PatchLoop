@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-13)
+
+> **Upgrading:** to start runs by hand with a choice of fix or scan and severity (from the
+> Actions tab or the PatchLoop dashboard), run `patchloop schedule --force` again (with your
+> usual options) and commit the new workflow file. Old workflow files keep working as before.
 
 - **Start a run by hand, and choose what it does.** Workflows written by `patchloop
   schedule` now ask, when started by hand (the Actions tab's **Run workflow**, `gh workflow
