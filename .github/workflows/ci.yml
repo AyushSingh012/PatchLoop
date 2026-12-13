@@ -141,7 +141,9 @@ jobs:
                   fh.write(text)
           PY
       - name: actionlint (GitHub's workflow syntax and expressions)
-        run: docker run --rm -v "$PWD/lint:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+        run: |
+          git init -q lint  # actionlint finds .github/workflows from the repository root
+          docker run --rm -v "$PWD/lint:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
 
   docs:
     name: Docs build (published on release)
