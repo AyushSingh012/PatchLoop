@@ -118,6 +118,33 @@ jobs:
           cat received.json
           python3 -c "import json; r = json.load(open('received.json')); assert r['ok'] and r['kind'] == 'scan' and r['findings'] and [s for _, s in r['progress']] == ['started', 'scanning', 'finished'], r"
 
+  workflows:
+    name: Workflows from patchloop schedule pass actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Write each kind of workflow `patchloop schedule` makes
+        run: |
+          mkdir -p lint/.github/workflows
+          uv run python - <<'PY'
+          from patchloop.schedule import workflow_text
+          url = "https://dash.example.com/api/results"
+          kinds = {
+              "plain": workflow_text("0 6 * * 1"),
+              "full": workflow_text("30 22 * * *", "apps/web", "medium", url),
+              "manual": workflow_text(None, "", "low", url),
+              "quoted": workflow_text("0 6 1 * *", 'odd "name"'),
+          }
+          for name, text in kinds.items():
+              with open(f"lint/.github/workflows/patchloop-{name}.yml", "w") as fh:
+                  fh.write(text)
+          PY
+      - name: actionlint (GitHub's workflow syntax and expressions)
+        run: |
+          git init -q lint  # actionlint finds .github/workflows from the repository root
+          docker run --rm -v "$PWD/lint:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
   docs:
     name: Docs build (published on release)
     runs-on: ubuntu-latest

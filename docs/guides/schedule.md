@@ -23,12 +23,34 @@ patchloop schedule --cron "0 6 * * 1-5"            # any cron line (UTC)
 patchloop schedule --min-severity MEDIUM           # include MEDIUM findings too
 patchloop schedule apps/web                        # a project in a subfolder
 patchloop schedule --results-url https://dash.example.com/api/results   # also send results
+patchloop schedule --manual                        # no schedule: only when started by hand
 ```
 
 Times are in UTC. A project in a subfolder gets its own file
 (`patchloop-apps-web.yml`), so a repo with several projects can schedule each one.
 `--results-url` adds the `results-url` input and the `id-token: write` permission it needs
 (see [Results as JSON](../results.md)).
+
+## Run it by hand
+
+Every PatchLoop workflow can also be started by hand: the **Run workflow** button on the
+repository's Actions tab, `gh workflow run patchloop.yml`, or a dashboard that sends results
+(through GitHub's API). It then asks two things:
+
+| Input | Choices | Default |
+|---|---|---|
+| `command` | `fix` (upgrade, test, open or update one PR) or `scan` (only report) | `fix` |
+| `severity` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`: the lowest severity to include | `HIGH` (critical and high), or `--min-severity` |
+
+```sh
+gh workflow run patchloop.yml -f command=scan -f severity=MEDIUM
+```
+
+Scheduled runs ask nothing: they fix, at `--min-severity` (or patchloop.yml's
+`severity_threshold`, else HIGH). With `--manual` there's no schedule at all.
+
+Only one PatchLoop run happens at a time (the workflow's `concurrency`): starting another
+while one runs makes it wait its turn.
 
 ## Then do these two things (once)
 
@@ -77,15 +99,34 @@ or open the **Actions** tab on GitHub, pick **PatchLoop**, and click **Run workf
 This is what `patchloop schedule` writes. You can also write it yourself:
 
 ```yaml
-name: PatchLoop
+# Written by `patchloop schedule`. Runs PatchLoop on GitHub's servers every Monday at 06:00 UTC,
+# and when started by hand (Actions tab > Run workflow, or the PatchLoop dashboard).
+# A fix upgrades, tests and opens one PR (or updates the open one); a scan only reports.
+name: "PatchLoop"
+
 on:
   schedule:
-    - cron: "0 6 * * 1"   # every Monday 06:00 UTC
-  workflow_dispatch:       # a "Run workflow" button
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "fix: upgrade, test and open or update one PR. scan: only report."
+        type: choice
+        options: [fix, scan]
+        default: fix
+      severity:
+        description: "Lowest severity to include (HIGH means critical and high)"
+        type: choice
+        options: [CRITICAL, HIGH, MEDIUM, LOW]
+        default: HIGH
 
 permissions:
   contents: write
   pull-requests: write
+
+concurrency:  # one PatchLoop run at a time; a new one waits for the running one
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   fix:
@@ -95,10 +136,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: AyushSingh012/PatchLoop@v0
-        # with:
-        #   min-severity: MEDIUM
-        #   token: ${{ secrets.PATCHLOOP_TOKEN }}
-```
+        with:
+          command: ${{ inputs.command || 'fix' }}
+          min-severity: ${{ inputs.severity }}```
 
 Options for `AyushSingh012/PatchLoop@v0` (all optional):
 
