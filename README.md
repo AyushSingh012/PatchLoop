@@ -323,6 +323,18 @@ Poetry 1.x and 2.x both work.
 Poetry rejects any version that declares `python <4` when the project's range is open-ended
 (`>=3.12`), so bound it (`>=3.12,<4` or `^3.12`), as most Poetry projects already do.
 
+## Use it from the browser
+
+The **PatchLoop dashboard** (<https://patchloop-ui.vercel.app>) runs PatchLoop on your
+GitHub repositories without the command line: start a scan or a fix, watch each step, stop
+it, see what was fixed and why, and follow each repository's open findings over time. Runs
+happen in your own GitHub Actions; the dashboard starts them through a GitHub App
+(Actions and Metadata permissions only) and shows what they send back.
+
+[Try the demo](https://patchloop-ui.vercel.app/demo) (sample data, no sign-in), or see
+[Use it from the browser](https://ayushsingh012.github.io/PatchLoop/guides/dashboard/) to
+set it up.
+
 ## Run it on a schedule (GitHub Action)
 
 GitHub can run PatchLoop on a schedule on its own servers (your computer can be off). Each

@@ -62,6 +62,7 @@ nav:
   - How it works: how-it-works.md
   - Guides:
       - Run it on a schedule: guides/schedule.md
+      - Use it from the browser: guides/dashboard.md
       - pip projects (requirements.txt): guides/pip.md
       - JavaScript projects: guides/javascript.md
       - Many projects at once: guides/many-projects.md

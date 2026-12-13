@@ -40,5 +40,6 @@ patchloop fix         # fix it, test it, open one pull request
 | Many projects | a whole folder of repos or projects in one command (`--all`), one PR each |
 | Container images | scan an image with Trivy or Wiz, or build it, fix, rebuild and scan again |
 | Schedules | `patchloop schedule` sets up a weekly (or daily) run on GitHub |
+| From the browser | a [dashboard](guides/dashboard.md) to start scans and fixes, watch them, and follow each repository over time ([demo](https://patchloop-ui.vercel.app/demo)) |
 | Reports | console table, JSON, and SARIF for GitHub code scanning |
 | Python API | `from patchloop import scan, fix` |

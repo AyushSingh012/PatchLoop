@@ -12,7 +12,7 @@ contacts:
 | CISA | nothing (the KEV list is downloaded, at most daily) | `enrich: true` |
 | FIRST (EPSS) | CVE IDs | `enrich: true` |
 | GitHub | the branch and the pull request | `fix` without `--no-push` |
-| the URL you give to `--send-results` (`results-url` in the Action) | the results document: findings, upgrades, test outcomes, the PR link, and the repository and run it came from | only when you set it |
+| the URL you give to `--send-results` (`results-url` in the Action) | the results document: findings, upgrades, test outcomes, the PR link, and the repository and run it came from (for what the [PatchLoop dashboard](guides/dashboard.md#what-the-dashboard-keeps) keeps, see its guide) | only when you set it |
 
 Run data (scanner output, test logs, the report) stays in
 `~/.cache/patchloop/runs/<run-id>/` and is deleted after 7 days.
