@@ -837,7 +837,9 @@ def fix_cmd(
         "  patchloop schedule                         every Monday at 06:00 UTC\n\n"
         "  patchloop schedule --every day --at 22:00\n\n"
         '  patchloop schedule apps/web --cron "0 6 * * 1-5"\n\n'
-        "It only writes the workflow file; commit and push it to start the schedule."
+        "  patchloop schedule --manual                no schedule: only when started by hand\n\n"
+        "It only writes the workflow file; commit and push it to start the schedule. Started "
+        "by hand, the workflow asks fix or scan, and the lowest severity."
     ),
 )
 def schedule_cmd(
@@ -860,8 +862,17 @@ def schedule_cmd(
         ),
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Replace an existing workflow.")] = False,
+    manual: Annotated[
+        bool,
+        typer.Option(
+            "--manual",
+            help="No schedule: run only when started by hand (Actions tab or the dashboard).",
+        ),
+    ] = False,
 ) -> None:
     """Run PatchLoop on a schedule on GitHub's servers (writes a workflow file)."""
+    if manual and cron:
+        _fail("--manual and --cron don't go together: --manual means no schedule")
     if results_url is not None:
         try:
             audience_for(results_url)
@@ -873,7 +884,7 @@ def schedule_cmd(
         except ValueError:
             _fail(f"--min-severity must be LOW, MEDIUM, HIGH or CRITICAL, not '{min_severity}'")
     try:
-        line = check_cron(cron) if cron else cron_for(every, day, at)
+        line = None if manual else check_cron(cron) if cron else cron_for(every, day, at)
         target = find_target(path)
         written = write_workflow(
             target, workflow_text(line, target.project_rel, min_severity, results_url), force
@@ -885,7 +896,8 @@ def schedule_cmd(
         slug = repo_slug(target.repo_root)
     except GitError:
         slug = "OWNER/REPO"
-    console.print(f"Wrote {rel}: PatchLoop will run {describe(line)}.", highlight=False)
+    when = describe(line) if line else "only when started by hand"
+    console.print(f"Wrote {rel}: PatchLoop will run {when}.", highlight=False)
     console.print("\nNext steps:", highlight=False)
     console.print(
         f"1. Commit and push it: git add {rel} && git commit -m 'Run PatchLoop on a schedule'"
@@ -900,7 +912,8 @@ def schedule_cmd(
         highlight=False,
     )
     console.print(
-        f"3. To run it now: gh workflow run {written.name}  (or the Actions tab)",
+        f"3. To run it now: gh workflow run {written.name}  (or the Actions tab;"
+        " add -f command=scan to only scan, -f severity=MEDIUM for more)",
         highlight=False,
     )
     console.print(

@@ -88,38 +88,75 @@ def _quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+SEVERITY_CHOICES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+
+
 def workflow_text(
-    cron: str,
+    cron: str | None,
     project_rel: str = "",
     min_severity: str | None = None,
     results_url: str | None = None,
 ) -> str:
+    """The workflow file. ``cron`` None: no schedule, it runs only when started by hand.
+
+    Started by hand (the Actions tab, or a dashboard through the API), it asks which
+    command to run and the lowest severity; scheduled runs fix, at ``min_severity`` (or
+    patchloop.yml's threshold, else HIGH). One run at a time: another one waits.
+    """
     name = f"PatchLoop ({project_rel})" if project_rel else "PatchLoop"
-    inputs = []
+    level = min_severity.upper() if min_severity else None
+    inputs = [
+        "          command: ${{ inputs.command || 'fix' }}",
+        "          min-severity: ${{ inputs.severity" + (f" || '{level}'" if level else "") + " }}",
+    ]
     if project_rel:
         inputs.append(f"          path: {_quote(project_rel)}")
-    if min_severity:
-        inputs.append(f"          min-severity: {min_severity.upper()}")
     if results_url:
         inputs.append(f"          results-url: {_quote(results_url)}")
-    with_block = ("\n        with:\n" + "\n".join(inputs)) if inputs else ""
     id_token = (
         "\n  id-token: write  # proves to the results URL which repo and run the results are from"
         if results_url
         else ""
     )
-    return f"""# Written by `patchloop schedule`. Runs PatchLoop {describe(cron)}
-# on GitHub's servers; it opens one PR with the fixes, or updates the open one.
+    if cron:
+        header = (
+            "# Written by `patchloop schedule`. Runs PatchLoop on GitHub's servers "
+            f"{describe(cron)},\n"
+            "# and when started by hand (Actions tab > Run workflow, or the PatchLoop dashboard)."
+        )
+        schedule = f'  schedule:\n    - cron: "{cron}"\n'
+    else:
+        header = (
+            "# Written by `patchloop schedule --manual`. Runs PatchLoop on GitHub's servers when\n"
+            "# started by hand (Actions tab > Run workflow, or the PatchLoop dashboard)."
+        )
+        schedule = ""
+    return (
+        f"""{header}
+# A fix upgrades, tests and opens one PR (or updates the open one); a scan only reports.
 name: {_quote(name)}
 
 on:
-  schedule:
-    - cron: "{cron}"
-  workflow_dispatch:  # a "Run workflow" button on the Actions tab
+{schedule}  workflow_dispatch:
+    inputs:
+      command:
+        description: "fix: upgrade, test and open or update one PR. scan: only report."
+        type: choice
+        options: [fix, scan]
+        default: fix
+      severity:
+        description: "Lowest severity to include (HIGH means critical and high)"
+        type: choice
+        options: [{", ".join(SEVERITY_CHOICES)}]
+        default: {level or "HIGH"}
 
 permissions:
   contents: write
   pull-requests: write{id_token}
+
+concurrency:  # one PatchLoop run at a time; a new one waits for the running one
+  group: ${{{{ github.workflow }}}}
+  cancel-in-progress: false
 
 jobs:
   fix:
@@ -128,8 +165,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: {ACTION}{with_block}
+      - uses: {ACTION}
+        with:
 """
+        + "\n".join(inputs)
+        + "\n"
+    )
 
 
 def write_workflow(target: Target, text: str, force: bool = False) -> Path:

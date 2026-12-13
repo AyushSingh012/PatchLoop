@@ -332,22 +332,48 @@ run opens one PR, or updates the open one. The quickest way to set it up:
 patchloop schedule                                   # every Monday at 06:00 UTC
 patchloop schedule --every day --at 22:00            # or --every week --day fri, --every month
 patchloop schedule apps/web --cron "0 6 * * 1-5"     # a project in a subfolder, any cron line
+patchloop schedule --manual                          # no schedule: only when started by hand
 ```
+
+Started by hand (the Actions tab's **Run workflow**, `gh workflow run patchloop.yml -f
+command=scan`, or a dashboard), the workflow asks **fix or scan** and the **lowest
+severity** (default HIGH: critical and high). Scheduled runs fix, at `--min-severity` (or
+patchloop.yml's threshold, else HIGH). Only one PatchLoop run happens at a time; another
+one waits.
 
 It writes `.github/workflows/patchloop.yml` (or `patchloop-<folder>.yml`) and prints the
 next steps: commit and push the file, and allow Actions to open PRs (below). The file it
 writes looks like this, if you'd rather write it yourself:
 
 ```yaml
-name: PatchLoop
+# Written by `patchloop schedule`. Runs PatchLoop on GitHub's servers every Monday at 06:00 UTC,
+# and when started by hand (Actions tab > Run workflow, or the PatchLoop dashboard).
+# A fix upgrades, tests and opens one PR (or updates the open one); a scan only reports.
+name: "PatchLoop"
+
 on:
   schedule:
-    - cron: "0 6 * * 1"   # every Monday 06:00 UTC; pick any schedule
-  workflow_dispatch:       # adds a "Run workflow" button
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "fix: upgrade, test and open or update one PR. scan: only report."
+        type: choice
+        options: [fix, scan]
+        default: fix
+      severity:
+        description: "Lowest severity to include (HIGH means critical and high)"
+        type: choice
+        options: [CRITICAL, HIGH, MEDIUM, LOW]
+        default: HIGH
 
 permissions:
   contents: write
   pull-requests: write
+
+concurrency:  # one PatchLoop run at a time; a new one waits for the running one
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   fix:
@@ -357,7 +383,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: AyushSingh012/PatchLoop@v0
-```
+        with:
+          command: ${{ inputs.command || 'fix' }}
+          min-severity: ${{ inputs.severity }}```
 
 One-time repo setting: **Settings → Actions → General → Workflow permissions → "Allow
 GitHub Actions to create and approve pull requests"**. Without it GitHub refuses the PR.

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Start a run by hand, and choose what it does.** Workflows written by `patchloop
+  schedule` now ask, when started by hand (the Actions tab's **Run workflow**, `gh workflow
+  run … -f command=scan`, or a dashboard), whether to **fix or scan** and the **lowest
+  severity** (default HIGH: critical and high). Scheduled runs behave as before. **To get
+  this, run `patchloop schedule` again (with `--force`) and commit the new file.**
+- **`patchloop schedule --manual`**: a workflow with no schedule, that runs only when
+  started by hand.
+- **One run at a time.** The workflow now has a `concurrency` group: starting a run while
+  another is going makes it wait instead of racing it for the same branch and PR.
+
 ## 0.7.0 (2026-12-13)
 
 > **Upgrading:** if a script reads PatchLoop's `--json` output, update it. Every run now

@@ -47,8 +47,37 @@ def test_workflow_is_valid_yaml_with_the_action() -> None:
     assert doc["permissions"] == {"contents": "write", "pull-requests": "write"}
     action = doc["jobs"]["fix"]["steps"][1]
     assert action["uses"] == "AyushSingh012/PatchLoop@v0"
-    assert action["with"] == {"path": "apps/web", "min-severity": "MEDIUM"}
-    assert "with" not in yaml.safe_load(workflow_text("0 6 * * 1"))["jobs"]["fix"]["steps"][1]
+    assert action["with"] == {
+        "command": "${{ inputs.command || 'fix' }}",
+        "min-severity": "${{ inputs.severity || 'MEDIUM' }}",  # scheduled runs: MEDIUM
+        "path": "apps/web",
+    }
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert inputs["command"] == {
+        "description": "fix: upgrade, test and open or update one PR. scan: only report.",
+        "type": "choice",
+        "options": ["fix", "scan"],
+        "default": "fix",
+    }
+    assert inputs["severity"]["options"] == ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+    assert inputs["severity"]["default"] == "MEDIUM"
+    assert doc["concurrency"] == {"group": "${{ github.workflow }}", "cancel-in-progress": False}
+
+
+def test_default_severity_is_left_to_the_project_on_schedule() -> None:
+    action = yaml.safe_load(workflow_text("0 6 * * 1"))["jobs"]["fix"]["steps"][1]
+    # No --min-severity: a scheduled run passes nothing (patchloop.yml, else HIGH); a run
+    # started by hand passes the chosen one, HIGH (critical and high) by default.
+    assert action["with"]["min-severity"] == "${{ inputs.severity }}"
+    doc = yaml.safe_load(workflow_text("0 6 * * 1"))
+    assert doc[True]["workflow_dispatch"]["inputs"]["severity"]["default"] == "HIGH"
+
+
+def test_manual_only_has_no_schedule() -> None:
+    text = workflow_text(None, results_url="https://dash.example/api/results")
+    doc = yaml.safe_load(text)
+    assert "schedule" not in doc[True] and "workflow_dispatch" in doc[True]
+    assert "patchloop schedule --manual" in text and "id-token: write" in text
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -69,6 +98,18 @@ def test_cli_writes_the_workflow_and_refuses_to_overwrite(tmp_path: Path) -> Non
     assert again.exit_code == 2 and "--force" in again.output
     forced = runner.invoke(app, ["schedule", str(repo / "web"), "--cron", "0 4 * * 2", "--force"])
     assert forced.exit_code == 0 and '"0 4 * * 2"' in workflow.read_text("utf-8")
+
+
+def test_cli_manual(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    runner = CliRunner()
+    done = runner.invoke(app, ["schedule", str(repo), "--manual"])
+    assert done.exit_code == 0, done.output
+    assert "only when started by hand" in done.output
+    text = (repo / ".github" / "workflows" / "patchloop.yml").read_text("utf-8")
+    assert "cron" not in text
+    both = runner.invoke(app, ["schedule", str(repo), "--manual", "--cron", "0 6 * * 1", "--force"])
+    assert both.exit_code == 2 and "don't go together" in both.output
 
 
 def test_cli_root_project_and_bad_severity(tmp_path: Path) -> None:
