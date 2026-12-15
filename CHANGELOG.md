@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-16)
 
 > **Upgrading:** to fix only chosen packages from the Actions tab or the PatchLoop
 > dashboard, run `patchloop schedule --force` again (with your usual options) and commit the
