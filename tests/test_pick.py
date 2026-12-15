@@ -11,7 +11,14 @@ from patchloop import cli
 from patchloop.classify import NOT_PICKED, classify
 from patchloop.cli import app
 from patchloop.models import ExitCode, Finding, FixStatus, Severity, Upgrade, finding_key
-from patchloop.pick import PickError, group, parse_selection, terminal_picker
+from patchloop.pick import (
+    PickError,
+    group,
+    package_picker,
+    parse_packages,
+    parse_selection,
+    terminal_picker,
+)
 from patchloop.plan import Plan
 
 
@@ -166,3 +173,61 @@ def test_fix_only_the_picked_package(tmp_path: Path) -> None:
     assert outcome.kept and {u.package for u in outcome.kept} == {"jinja2"}
     assert outcome.exit_code == ExitCode.FINDINGS_REMAIN  # requests is still open
     assert outcome.changed == ["uv.lock"]
+
+
+# --- fix --only: the choice by name, without a terminal ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("requests", ["requests"]),
+        ("requests, Jinja2", ["requests", "Jinja2"]),
+        ("a,,b a", ["a", "b"]),
+        ("@scope/pkg,lodash.merge", ["@scope/pkg", "lodash.merge"]),
+    ],
+)
+def test_parse_packages(text: str, names: list[str]) -> None:
+    assert parse_packages(text) == names
+
+
+@pytest.mark.parametrize("text", ["", " , ", "requests;rm", "$(id)", "-rf", "a" * 215])
+def test_parse_packages_refuses(text: str) -> None:
+    with pytest.raises(PickError):
+        parse_packages(text)
+
+
+def test_package_picker_matches_like_the_package_manager() -> None:
+    a, b, c = f("Jinja2", "CVE-1"), f("jinja2", "CVE-2"), f("requests", "CVE-3")
+    console = Console(record=True, width=200)
+    picked = package_picker(["jinja2", "nope"], console)([a, b, c])
+    assert picked == [a, b]  # every advisory of the package; PyPI ignores case
+    out = console.export_text()
+    assert "Fixing only: Jinja2" in out and "Not vulnerable here (or ignored): nope" in out
+    assert package_picker(["JINJA_2"], Console(record=True))([f("jinja-2", "CVE-4")])
+    assert package_picker(["nope"], Console(record=True))([a]) == []
+
+
+def test_cli_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from patchloop.runner import FixOutcome
+
+    (tmp_path / "package.json").write_text('{"name": "x"}', "utf-8")
+    (tmp_path / "package-lock.json").write_text("{}", "utf-8")
+    seen: dict[str, object] = {}
+
+    def fake_fix(path: Path, cfg, only=None, **kw):  # type: ignore[no-untyped-def]
+        seen.update(kw, threshold=cfg.severity_threshold)
+        return FixOutcome(exit_code=ExitCode.OK, dry_run=True)
+
+    monkeypatch.setattr(cli, "run_fix", fake_fix)
+    run = CliRunner().invoke
+    result = run(app, ["fix", str(tmp_path), "--only", "lodash,axios", "--dry-run"])
+    assert result.exit_code == ExitCode.OK, result.output
+    assert callable(seen["pick"])  # no terminal needed
+    assert str(seen["threshold"]).upper().endswith("LOW")  # named packages: any severity
+    run(app, ["fix", str(tmp_path), "--only", "lodash", "--min-severity", "HIGH", "--dry-run"])
+    assert str(seen["threshold"]).upper().endswith("HIGH")
+    result = run(app, ["fix", str(tmp_path), "--only", "a;b", "--dry-run"])
+    assert result.exit_code == ExitCode.ERROR and "not a package name" in result.output
+    result = run(app, ["fix", str(tmp_path), "--only", "a", "--pick", "--dry-run"])
+    assert result.exit_code == ExitCode.ERROR and "use one of them" in result.output

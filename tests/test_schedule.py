@@ -50,6 +50,7 @@ def test_workflow_is_valid_yaml_with_the_action() -> None:
     assert action["with"] == {
         "command": "${{ inputs.command || 'fix' }}",
         "min-severity": "${{ inputs.severity || 'MEDIUM' }}",  # scheduled runs: MEDIUM
+        "packages": "${{ inputs.packages }}",  # empty on schedule: every vulnerable package
         "path": "apps/web",
     }
     inputs = triggers["workflow_dispatch"]["inputs"]
@@ -61,6 +62,11 @@ def test_workflow_is_valid_yaml_with_the_action() -> None:
     }
     assert inputs["severity"]["options"] == ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
     assert inputs["severity"]["default"] == "MEDIUM"
+    assert inputs["packages"] == {
+        "description": "fix only these packages (comma-separated), at any severity; empty: all",
+        "type": "string",
+        "default": "",
+    }
     assert doc["concurrency"] == {"group": "${{ github.workflow }}", "cancel-in-progress": False}
 
 

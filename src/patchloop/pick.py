@@ -1,7 +1,9 @@
-"""`fix --pick`: choose in the terminal which vulnerable packages to fix this run."""
+"""Choosing which vulnerable packages a fix works on: `fix --pick` (in the terminal) and
+`fix --only` (by name, e.g. from a dashboard)."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -105,6 +107,58 @@ def show(choices: list[PackageChoice], console: Console) -> None:
             shown,
         )
     console.print(table)
+
+
+MAX_PACKAGES = 100
+_NAME = re.compile(r"[A-Za-z0-9@][A-Za-z0-9._/@-]{0,213}")
+"""A PyPI or npm package name (npm's scoped names included); nothing a shell could misread."""
+
+
+def parse_packages(text: str) -> list[str]:
+    """'requests, jinja2' -> ['requests', 'jinja2']: the names for `fix --only`."""
+    names = list(dict.fromkeys(n for n in text.replace(" ", ",").split(",") if n))
+    if not names:
+        raise PickError("--only needs package names, e.g. --only requests,jinja2")
+    bad = [n for n in names if not _NAME.fullmatch(n)]
+    if bad:
+        raise PickError(f"not a package name: {', '.join(repr(n) for n in bad[:3])}")
+    if len(names) > MAX_PACKAGES:
+        raise PickError(f"--only takes at most {MAX_PACKAGES} packages")
+    return names
+
+
+def package_picker(names: list[str], console: Console) -> Picker:
+    """Fix only the packages named (``fix --only``): the choice of `--pick`, made without a
+    terminal. Names match as the package manager does (PyPI ignores case, ``-`` and ``_``)."""
+
+    def pick(findings: list[Finding]) -> list[Finding]:
+        def named(f: Finding) -> bool:
+            return normalize_package(f.package, f.ecosystem) in {
+                normalize_package(n, f.ecosystem) for n in names
+            }
+
+        chosen = [f for f in findings if named(f)]
+        missing = [
+            n
+            for n in names
+            if not any(
+                normalize_package(n, f.ecosystem) == normalize_package(f.package, f.ecosystem)
+                for f in findings
+            )
+        ]
+        if missing:
+            console.print(
+                f"[yellow]Not vulnerable here (or ignored): {', '.join(missing)}[/yellow]",
+                highlight=False,
+            )
+        if chosen:
+            fixing = ", ".join(dict.fromkeys(f.package for f in chosen))
+            console.print(f"Fixing only: {fixing}", highlight=False)
+        else:
+            console.print("None of those packages is vulnerable here; nothing will change.")
+        return chosen
+
+    return pick
 
 
 def terminal_picker(console: Console, ask: Callable[[str], str] | None = None) -> Picker:

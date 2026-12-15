@@ -17,6 +17,11 @@ inputs:
   min-severity:
     description: LOW, MEDIUM, HIGH or CRITICAL (default from patchloop.yml, else HIGH).
     default: ""
+  packages:
+    description: >-
+      With `command: fix`, fix only these packages (comma-separated names), at any severity,
+      e.g. as chosen on a dashboard. Empty: every vulnerable package at the threshold.
+    default: ""
   args:
     description: Extra arguments for patchloop, e.g. "--sarif patchloop.sarif".
     default: ""
@@ -100,6 +105,7 @@ runs:
         COMMAND: ${{ inputs.command }}
         PROJECT: ${{ inputs.path }}
         MIN_SEVERITY: ${{ inputs.min-severity }}
+        PACKAGES: ${{ inputs.packages }}
         EXTRA_ARGS: ${{ inputs.args }}
         FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
         SUMMARY: ${{ inputs.summary }}
@@ -112,7 +118,14 @@ runs:
           *) echo "::error::command must be fix or scan, not '$COMMAND'"; exit 2 ;;
         esac
         cmd=(patchloop "$COMMAND" "$PROJECT")
-        if [ -n "$MIN_SEVERITY" ]; then cmd+=(--min-severity "$MIN_SEVERITY"); fi
+        if [ -n "$PACKAGES" ]; then
+          if [ "$COMMAND" != fix ]; then
+            echo "::error::packages works with command: fix, not $COMMAND"; exit 2
+          fi
+          cmd+=(--only "$PACKAGES")  # one argument; patchloop checks each name
+        elif [ -n "$MIN_SEVERITY" ]; then
+          cmd+=(--min-severity "$MIN_SEVERITY")
+        fi
         if [ -n "$EXTRA_ARGS" ]; then
           read -r -a extra <<< "$EXTRA_ARGS"
           cmd+=("${extra[@]}")

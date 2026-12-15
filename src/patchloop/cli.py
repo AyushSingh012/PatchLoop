@@ -24,7 +24,7 @@ from patchloop.github import GitHubError
 from patchloop.hints import hint_for
 from patchloop.images import ImageScanError, parse_scanners
 from patchloop.models import ExitCode, Severity
-from patchloop.pick import Picker, terminal_picker
+from patchloop.pick import Picker, PickError, package_picker, parse_packages, terminal_picker
 from patchloop.progress import Detail, Reporter
 from patchloop.report.console import (
     FixRow,
@@ -516,7 +516,14 @@ def _can_prompt() -> bool:
     return sys.stdin.isatty()
 
 
-def _picker(pick: bool) -> Picker | None:
+def _picker(pick: bool, only: str | None = None) -> Picker | None:
+    if pick and only is not None:
+        _fail("--pick and --only both choose the packages: use one of them")
+    if only is not None:
+        try:
+            return package_picker(parse_packages(only), console)
+        except PickError as exc:
+            _fail(str(exc))
     if not pick:
         return None
     if not _can_prompt():
@@ -757,12 +764,23 @@ def fix_cmd(
         bool,
         typer.Option("--pick", "-i", help="Choose in the terminal which packages to fix."),
     ] = False,
+    only_packages: Annotated[
+        str | None,
+        typer.Option(
+            "--only",
+            metavar="PACKAGES",
+            help="Fix only these packages (comma-separated), at any severity unless "
+            "--min-severity says otherwise. Like --pick, without asking.",
+        ),
+    ] = None,
     send_results_to: SendResultsOpt = None,
 ) -> None:
     """Upgrade vulnerable dependencies, run your tests, rescan, and open one PR."""
     _check_send_results(send_results_to)
     targets = _targets(paths, all_projects, skip, expand=False)
-    picker = _picker(pick)
+    picker = _picker(pick, only_packages)
+    if only_packages is not None and min_severity is None:
+        min_severity = "LOW"  # the packages were named: fix them whatever their severity
     if len(targets) > 1:
         if imports or image or build or dockerfile or build_arg:
             _fail("--import, --image and --build work on one project at a time")

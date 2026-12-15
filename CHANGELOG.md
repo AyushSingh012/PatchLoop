@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+> **Upgrading:** to fix only chosen packages from the Actions tab or the PatchLoop
+> dashboard, run `patchloop schedule --force` again (with your usual options) and commit the
+> new workflow file. Old workflow files keep working as before.
+
+- **`patchloop fix --only requests,jinja2`**: fix only the packages named, at any severity,
+  without the terminal `--pick` needs. In CI, scripts and dashboards.
+- **Choose packages when starting a run by hand.** Workflows written by `patchloop
+  schedule` take a `packages` input (the Action's `packages`): `gh workflow run
+  patchloop.yml -f packages=requests`, or **Fix selected** on the dashboard.
 - **Docs: Use it from the browser.** A guide to the PatchLoop dashboard
   (<https://patchloop-ui.vercel.app>): what it does, how it starts runs and receives
   results, setting it up, and what it keeps, with screenshots of runs, results and trends.
