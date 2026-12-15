@@ -12,6 +12,7 @@ work on a project in another folder, put its path after the command; see
 | See what PatchLoop **would** upgrade | `patchloop fix --dry-run` | No |
 | Try the fixes safely, on my machine only | `patchloop fix --no-push` | A local git branch |
 | Choose which packages to fix this time | `patchloop fix --pick` | A branch + PR with just those |
+| Fix named packages, without questions | `patchloop fix --only requests,jinja2` | A branch + PR with just those |
 | Fix everything and open a pull request | `patchloop fix` | A branch + PR on GitHub |
 | Run it automatically every week | `patchloop schedule` | Writes one workflow file |
 | Fix a project inside a subfolder | `patchloop fix backend` | A branch + PR for that folder |
@@ -118,6 +119,17 @@ Fix which? (e.g. 1,3-5; Enter = all; none = stop): 1,3
 
 The packages you leave out are listed as *skipped* in the PR, and the run ends with exit
 code 1 because they are still open. `--pick` needs a terminal, so it doesn't work in CI.
+
+To choose without a terminal (in CI, a script, or a dashboard), name the packages with
+`--only`:
+
+```sh
+patchloop fix --only requests,jinja2
+```
+
+It fixes every vulnerable version of those packages, at any severity (add `--min-severity`
+to limit it). Names match as the package manager does: for Python, `Jinja2` and `jinja2`
+are the same. A name that isn't vulnerable is reported and left out.
 
 ### Reports
 

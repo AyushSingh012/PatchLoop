@@ -74,6 +74,7 @@ patchloop fix --dry-run        # which upgrades it would make; changes nothing
 patchloop fix --no-push        # the whole loop, committed to a local branch only
 patchloop fix                  # the whole loop, then opens or updates the PR
 patchloop fix --pick           # choose which vulnerable packages to fix this time
+patchloop fix --only requests  # fix only these packages (comma-separated), no questions
 ```
 
 `--no-push` is the safe way to try it: it commits to the local branch
@@ -378,6 +379,10 @@ on:
         type: choice
         options: [CRITICAL, HIGH, MEDIUM, LOW]
         default: HIGH
+      packages:
+        description: "fix only these packages (comma-separated), at any severity; empty: all"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -397,7 +402,8 @@ jobs:
       - uses: AyushSingh012/PatchLoop@v0
         with:
           command: ${{ inputs.command || 'fix' }}
-          min-severity: ${{ inputs.severity }}```
+          min-severity: ${{ inputs.severity }}
+          packages: ${{ inputs.packages }}```
 
 One-time repo setting: **Settings → Actions → General → Workflow permissions → "Allow
 GitHub Actions to create and approve pull requests"**. Without it GitHub refuses the PR.
@@ -409,6 +415,7 @@ Inputs (all optional):
 | `command` | `fix` | `fix` opens or updates the PR; `scan` only reports |
 | `path` | `.` | the project folder (for a repo with several projects, one job each) |
 | `min-severity` | from patchloop.yml, else `HIGH` | `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` |
+| `packages` | | with `command: fix`, fix only these packages (comma-separated), at any severity |
 | `args` | | extra arguments, e.g. `--sarif patchloop.sarif` |
 | `version` | newest | PatchLoop version from PyPI |
 | `token` | `GITHUB_TOKEN` | see below |

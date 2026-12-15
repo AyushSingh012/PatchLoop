@@ -108,6 +108,7 @@ def workflow_text(
     inputs = [
         "          command: ${{ inputs.command || 'fix' }}",
         "          min-severity: ${{ inputs.severity" + (f" || '{level}'" if level else "") + " }}",
+        "          packages: ${{ inputs.packages }}",
     ]
     if project_rel:
         inputs.append(f"          path: {_quote(project_rel)}")
@@ -149,6 +150,10 @@ on:
         type: choice
         options: [{", ".join(SEVERITY_CHOICES)}]
         default: {level or "HIGH"}
+      packages:
+        description: "fix only these packages (comma-separated), at any severity; empty: all"
+        type: string
+        default: ""
 
 permissions:
   contents: write

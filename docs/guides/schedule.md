@@ -35,15 +35,17 @@ Times are in UTC. A project in a subfolder gets its own file
 
 Every PatchLoop workflow can also be started by hand: the **Run workflow** button on the
 repository's Actions tab, `gh workflow run patchloop.yml`, or a dashboard that sends results
-(through GitHub's API), such as the [PatchLoop dashboard](dashboard.md). It then asks two things:
+(through GitHub's API), such as the [PatchLoop dashboard](dashboard.md). It then asks:
 
 | Input | Choices | Default |
 |---|---|---|
 | `command` | `fix` (upgrade, test, open or update one PR) or `scan` (only report) | `fix` |
 | `severity` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`: the lowest severity to include | `HIGH` (critical and high), or `--min-severity` |
+| `packages` | fix only these packages (comma-separated), at any severity | empty: every vulnerable package |
 
 ```sh
 gh workflow run patchloop.yml -f command=scan -f severity=MEDIUM
+gh workflow run patchloop.yml -f packages=requests,jinja2   # fix just these two
 ```
 
 Scheduled runs ask nothing: they fix, at `--min-severity` (or patchloop.yml's
@@ -119,6 +121,10 @@ on:
         type: choice
         options: [CRITICAL, HIGH, MEDIUM, LOW]
         default: HIGH
+      packages:
+        description: "fix only these packages (comma-separated), at any severity; empty: all"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -138,7 +144,8 @@ jobs:
       - uses: AyushSingh012/PatchLoop@v0
         with:
           command: ${{ inputs.command || 'fix' }}
-          min-severity: ${{ inputs.severity }}```
+          min-severity: ${{ inputs.severity }}
+          packages: ${{ inputs.packages }}```
 
 Options for `AyushSingh012/PatchLoop@v0` (all optional):
 
@@ -147,6 +154,7 @@ Options for `AyushSingh012/PatchLoop@v0` (all optional):
 | `command` | `fix` | `fix` opens or updates the PR; `scan` only reports |
 | `path` | `.` | the project folder |
 | `min-severity` | from patchloop.yml, else `HIGH` | `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` |
+| `packages` | | with `command: fix`, fix only these packages (comma-separated), at any severity |
 | `args` | | extra arguments, e.g. `--sarif patchloop.sarif` |
 | `version` | this action's release | a PatchLoop version from PyPI |
 | `token` | the workflow's token | a token that can push and open PRs (see above) |
