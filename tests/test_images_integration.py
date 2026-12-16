@@ -58,7 +58,7 @@ def test_image_scan_equals_importing_the_report(sample_image: str, tmp_path: Pat
 
 # Old on purpose: it has known OS advisories. From the official image's public mirror, as
 # Docker Hub refuses or limits pulls from CI runners.
-REMOTE_IMAGE = "public.ecr.aws/docker/library/alpine:3.12.0"
+REMOTE_IMAGE = "public.ecr.aws/docker/library/alpine:3.12.2"
 
 
 @pytest.mark.skipif(not shutil.which("trivy"), reason="needs trivy")
