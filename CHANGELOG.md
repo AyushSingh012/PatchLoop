@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 (2026-12-17)
+
+> **Upgrading:** nothing to do. Workflows using `AyushSingh012/PatchLoop@v0` get this on
+> their next run; no workflow file needs writing again.
 
 - **One workflow for a repo with several projects.** At a folder that holds several projects
   (say `frontend/` and `backend/`) rather than being one, the GitHub Action now fixes each of

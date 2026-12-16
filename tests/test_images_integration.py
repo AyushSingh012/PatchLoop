@@ -56,7 +56,9 @@ def test_image_scan_equals_importing_the_report(sample_image: str, tmp_path: Pat
     assert any(f.ecosystem == "os" for f in scanned.findings)
 
 
-REMOTE_IMAGE = "alpine:3.12.0"  # old on purpose: it has known OS advisories
+# Old on purpose: it has known OS advisories. From the official image's public mirror, as
+# Docker Hub refuses or limits pulls from CI runners.
+REMOTE_IMAGE = "public.ecr.aws/docker/library/alpine:3.12.2"
 
 
 @pytest.mark.skipif(not shutil.which("trivy"), reason="needs trivy")

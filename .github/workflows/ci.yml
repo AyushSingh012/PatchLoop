@@ -143,7 +143,11 @@ jobs:
       - name: actionlint (GitHub's workflow syntax and expressions)
         run: |
           git init -q lint  # actionlint finds .github/workflows from the repository root
-          docker run --rm -v "$PWD/lint:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+          # The release binary rather than the Docker Hub image, which Docker Hub refuses or
+          # limits for CI runners. shellcheck, which actionlint uses, is on the runner.
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP" actionlint
+          cd lint && "$RUNNER_TEMP/actionlint" -color
 
   docs:
     name: Docs build (published on release)
