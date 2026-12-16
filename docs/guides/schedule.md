@@ -27,7 +27,9 @@ patchloop schedule --manual                        # no schedule: only when star
 ```
 
 Times are in UTC. A project in a subfolder gets its own file
-(`patchloop-apps-web.yml`), so a repo with several projects can schedule each one.
+(`patchloop-apps-web.yml`), so a repo with several projects can schedule each one. Or
+schedule the root once: when the root holds several projects rather than being one, each
+run covers all of them, one PR each.
 `--results-url` adds the `results-url` input and the `id-token: write` permission it needs
 (see [Results as JSON](../results.md)).
 

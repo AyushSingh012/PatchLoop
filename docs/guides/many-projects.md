@@ -88,5 +88,9 @@ workspace root covers them (see [Workspaces and monorepos](workspaces.md)).
 ## On a schedule
 
 Each GitHub repo needs its own workflow, so run `patchloop schedule` in each repo. For a
-repo holding several projects, run it once per project folder
-(`patchloop schedule backend`, `patchloop schedule web`).
+repo holding several projects, either:
+
+- run it once at the root (`patchloop schedule`): each run scans every project, and a fix
+  fixes each one, with a PR each (the Action's `all-projects` input, `auto` by default); or
+- run it once per project folder (`patchloop schedule backend`, `patchloop schedule web`),
+  to give each its own schedule, severity and runs.

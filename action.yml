@@ -14,6 +14,13 @@ inputs:
   path:
     description: Project folder, relative to the repo root.
     default: "."
+  all-projects:
+    description: >-
+      `auto`: when `path` is not itself a project but holds several (say frontend/ and
+      backend/), run on each of them, one PR each: the projects a scan of that folder covers.
+      `true`: every project in the folder, including ones inside a project (`--all`).
+      `false`: only `path` itself.
+    default: auto
   min-severity:
     description: LOW, MEDIUM, HIGH or CRITICAL (default from patchloop.yml, else HIGH).
     default: ""
@@ -88,8 +95,13 @@ runs:
         curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
           "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_${arch}"
         install -m 755 "$RUNNER_TEMP/osv-scanner" "$bin/osv-scanner"
-        if [ -f "$PROJECT/poetry.lock" ]; then uv tool install poetry; fi
-        if [ -f "$PROJECT/pnpm-lock.yaml" ] || [ -f "$PROJECT/yarn.lock" ]; then
+        # the project, or the projects inside it (all-projects)
+        lockfiles() {
+          find "$PROJECT" -maxdepth 5 \( -name node_modules -o -name .git -o -name .venv \) -prune \
+            -o -type f \( "$@" \) -print -quit
+        }
+        if [ -n "$(lockfiles -name poetry.lock)" ]; then uv tool install poetry; fi
+        if [ -n "$(lockfiles -name pnpm-lock.yaml -o -name yarn.lock)" ]; then
           corepack enable
         fi
         if [ -z "$(git config --global user.email || true)" ]; then
@@ -104,6 +116,7 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         COMMAND: ${{ inputs.command }}
         PROJECT: ${{ inputs.path }}
+        ALL_PROJECTS: ${{ inputs.all-projects }}
         MIN_SEVERITY: ${{ inputs.min-severity }}
         PACKAGES: ${{ inputs.packages }}
         EXTRA_ARGS: ${{ inputs.args }}
@@ -118,6 +131,20 @@ runs:
           *) echo "::error::command must be fix or scan, not '$COMMAND'"; exit 2 ;;
         esac
         cmd=(patchloop "$COMMAND" "$PROJECT")
+        case "$ALL_PROJECTS" in
+          true) cmd+=(--all) ;;
+          false) ;;
+          auto)
+            # A fix asks for --all at a folder holding several projects (a scan covers them
+            # already). PatchLoop itself says whether the folder is a project.
+            if [ "$COMMAND" = fix ]; then
+              kind=$("$(uv tool dir)/patchloop/bin/python" -I -c \
+                'import sys; from pathlib import Path; from patchloop.workspaces import is_project; print("project" if is_project(Path(sys.argv[1])) else "folder")' \
+                "$PROJECT" 2>/dev/null || true)
+              if [ "$kind" = folder ]; then cmd+=(--all); fi
+            fi ;;
+          *) echo "::error::all-projects must be auto, true or false, not '$ALL_PROJECTS'"; exit 2 ;;
+        esac
         if [ -n "$PACKAGES" ]; then
           if [ "$COMMAND" != fix ]; then
             echo "::error::packages works with command: fix, not $COMMAND"; exit 2

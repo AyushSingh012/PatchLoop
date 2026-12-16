@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **One workflow for a repo with several projects.** At a folder that holds several projects
+  (say `frontend/` and `backend/`) rather than being one, the GitHub Action now fixes each of
+  them, one PR each, as a scan already covered each; before, a fix there stopped and asked
+  for `--all`. The new `all-projects` input says what to do: `auto` (the default), `true`
+  (also projects inside projects, `--all`) or `false`. No change for a folder that is a
+  project. The Action also installs Poetry or pnpm/yarn when a project inside the folder
+  needs them.
+
 ## 0.9.0 (2026-12-16)
 
 > **Upgrading:** to fix only chosen packages from the Actions tab or the PatchLoop
