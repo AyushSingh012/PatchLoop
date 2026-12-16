@@ -413,17 +413,18 @@ Inputs (all optional):
 | Input | Default | What it does |
 |---|---|---|
 | `command` | `fix` | `fix` opens or updates the PR; `scan` only reports |
-| `path` | `.` | the project folder (for a repo with several projects, one job each) |
+| `path` | `.` | the project folder |
+| `all-projects` | `auto` | when `path` holds several projects (say `frontend/` and `backend/`) rather than being one, run on each, one PR each; `true` adds projects inside projects, `false` only `path` |
 | `min-severity` | from patchloop.yml, else `HIGH` | `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` |
 | `packages` | | with `command: fix`, fix only these packages (comma-separated), at any severity |
 | `args` | | extra arguments, e.g. `--sarif patchloop.sarif` |
-| `version` | newest | PatchLoop version from PyPI |
+| `version` | this action's release | PatchLoop version from PyPI |
 | `token` | `GITHUB_TOKEN` | see below |
 | `fail-on-findings` | `false` | fail the job when vulnerabilities remain |
 | `summary` | `true` | show the results on the workflow run's page |
 | `results-url` | | send live progress and the results (JSON) to this https URL; needs `permissions: id-token: write` ([details](https://ayushsingh012.github.io/PatchLoop/results/)) |
 
-The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when the project needs
+The job installs PatchLoop, osv-scanner, and Poetry or pnpm/yarn when a project needs
 them; uv, Node and git are already on GitHub's runners. Your tests run as usual
 (`validation.test` in patchloop.yml sets the command).
 
