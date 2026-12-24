@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.2 (2026-12-24)
+
+> **Upgrading:** nothing to do. Workflows using `AyushSingh012/PatchLoop@v0` get this on
+> their next run; no workflow file needs writing again.
 
 - **Packages fixed along with another one are reported as fixed.** Upgrading one package can
   move a second one past its vulnerable version, even when the second one's own upgrade
