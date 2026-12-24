@@ -92,6 +92,8 @@ common cases:
 
 ??? question "a package shows as 'still present' or 'could not move'"
     Usually a parent package only allows the vulnerable version. The PR says which one.
+    If another upgrade moved the package past the vulnerable version anyway, it's listed as
+    fixed instead, with "moved along with …".
     The full resolver message is in `logs/resolver.log` inside the run folder
     (`~/.cache/patchloop/runs/<run-id>/`).
 

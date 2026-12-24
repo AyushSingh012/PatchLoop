@@ -1,6 +1,14 @@
-"""Give every finding exactly one result state."""
+"""Give every finding exactly one result state.
+
+The rescan decides what is fixed, not whether an upgrade landed as planned: a package whose
+own upgrade was left out can still have moved off its vulnerable version, because another
+upgrade pulled it along (see :func:`_moved_along`).
+"""
 
 from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
 
 from patchloop.config import IgnoreRule
 from patchloop.models import (
@@ -13,8 +21,15 @@ from patchloop.models import (
     normalize_package,
 )
 from patchloop.plan import Plan
+from patchloop.versions import parse, sort_versions
 
 NOT_PICKED = "not picked this run (--pick)"
+SAME_UPGRADE = "fixed by the same upgrade"
+MOVED_ALONG = "moved along with"
+"""Starts the note of a package fixed by another package's upgrade; the PR body looks for it."""
+
+Versions = dict[str, set[str]]
+"""Normalized package name -> every version installed."""
 
 
 def same_issue(a: Finding, b: Finding) -> bool:
@@ -31,6 +46,82 @@ def _tests_note(result: ValidationResult) -> str:
     return f"breaks tests: {names}"
 
 
+@dataclass
+class _Moved:
+    """How a vulnerable copy went away without an upgrade planned for that finding."""
+
+    upgrade: Upgrade | None
+    """To the version it is at now; None when the package is no longer installed."""
+    note: str
+
+
+def _arrived_at(old: str, versions: set[str]) -> str:
+    """Which of ``versions`` the copy at ``old`` became: the lowest one above it, if any."""
+    ordered = sort_versions(versions) or sorted(versions)
+    was = parse(old)
+    above = [v for v in ordered if was and (p := parse(v)) and p > was]
+    return above[0] if above else ordered[-1]
+
+
+def _moved_along(
+    findings: list[Finding],
+    kept: list[Upgrade],
+    after: list[Finding],
+    was: Versions,
+    now: Versions,
+) -> dict[tuple[str, str, str], _Moved]:
+    """(package, version, finding key) -> how it got fixed without being planned.
+
+    Both must hold: the vulnerable version is no longer installed, and the rescan no longer
+    reports the issue. A finding that only dropped out of the scan is not called fixed.
+    """
+    gone: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+    for f in findings:
+        pkg = normalize_package(f.package, f.ecosystem)
+        before, current = was.get(pkg, set()), now.get(pkg, set())
+        if not f.in_lockfile or f.fixed_in_source:
+            continue
+        if f.installed_version not in before or f.installed_version in current:
+            continue
+        # npm can hold several copies: one that was there before is another finding's. If
+        # no new version came in, this copy was merged into one of those, so they count.
+        others = before if current - before else set()
+        if not any(same_issue(f, a) and a.installed_version not in others for a in after):
+            gone[(pkg, f.installed_version)].append(f)
+
+    out: dict[tuple[str, str, str], _Moved] = {}
+    own_upgrade = {(u.package, u.from_version): u for u in kept}
+    for (pkg, version), items in gone.items():
+        if up := own_upgrade.get((pkg, version)):  # it fixed more than planned
+            out.update({(pkg, version, f.key): _Moved(up, SAME_UPGRADE) for f in items})
+            continue
+        current = now.get(pkg, set())
+        by = sorted({u.package for u in kept if pkg in u.parents and u.package != pkg})
+        if not by and len(kept) == 1 and kept[0].package != pkg:
+            by = [kept[0].package]
+        cause = (
+            f"the {' and '.join(by)} {'upgrades' if len(by) > 1 else 'upgrade'}"
+            if by
+            else "the other upgrades"
+        )
+        if current:
+            own = {u.to_version for u in kept if u.package == pkg}
+            arrived = (current - was[pkg] - own) or (current - was[pkg]) or current
+            upgrade = Upgrade(
+                package=pkg,
+                from_version=version,
+                to_version=_arrived_at(version, arrived),
+                method="lock-upgrade",
+                finding_keys=[f.key for f in items],
+            )
+            moved = _Moved(upgrade, f"{MOVED_ALONG} {cause}")
+        else:
+            moved = _Moved(None, f"{MOVED_ALONG} {cause}: no longer installed")
+        for f in items:
+            out[(pkg, version, f.key)] = moved
+    return out
+
+
 def classify(
     shown: list[Finding],
     ignored: list[tuple[Finding, IgnoreRule]],
@@ -45,8 +136,13 @@ def classify(
     *,
     after_all: list[Finding] | None = None,
     not_picked: list[Finding] | None = None,
+    versions_before: Versions | None = None,
+    versions_after: Versions | None = None,
 ) -> list[FixResult]:
-    """``after_*`` must already exclude findings the lockfile now fixes (fixed_in_source)."""
+    """``after_*`` must already exclude findings the lockfile now fixes (fixed_in_source).
+
+    ``versions_*``: what was installed before any change, and with exactly ``kept`` applied.
+    """
     results: list[FixResult] = []
     planned = {u.package: u for u in plan.upgrades}
     applied = {u.package: u for u in kept}
@@ -63,10 +159,19 @@ def classify(
                 note=f"ignored in config until {rule.expires}: {rule.reason}",
             )
         )
+    moved = _moved_along(
+        [*shown, *below_threshold, *(not_picked or [])],
+        kept,
+        after_everything,
+        versions_before or {},
+        versions_after or {},
+    )
     left_out = [(f, "below the threshold", "below severity threshold") for f in below_threshold]
     left_out += [(f, "not picked", NOT_PICKED) for f in not_picked or []]
     for f, why, skip_note in left_out:
-        up = applied.get(normalize_package(f.package, f.ecosystem))
+        pkg = normalize_package(f.package, f.ecosystem)
+        up = applied_at.get((pkg, f.installed_version)) or applied.get(pkg)
+        along = moved.get((pkg, f.installed_version, f.key))
         rode = up is not None and f.key in up.finding_keys
         if rode and not any(same_issue(f, a) for a in after_everything):
             results.append(
@@ -74,7 +179,16 @@ def classify(
                     finding_key=f.key,
                     status=fixed_status,
                     upgrade=up,
-                    note=f"{why}; fixed by the same upgrade",
+                    note=f"{why}; {SAME_UPGRADE}",
+                )
+            )
+        elif along is not None:
+            results.append(
+                FixResult(
+                    finding_key=f.key,
+                    status=fixed_status,
+                    upgrade=along.upgrade,
+                    note=f"{why}; {along.note}",
                 )
             )
         else:
@@ -84,6 +198,7 @@ def classify(
         pkg = normalize_package(f.package, f.ecosystem)
         at = (pkg, f.installed_version)
         upgrade = applied_at.get(at) or planned_at.get(at) or applied.get(pkg) or planned.get(pkg)
+        along = moved.get((*at, f.key))
         if f.fixed_in_source:
             status, note = (
                 FixStatus.FIXED_IN_SOURCE,
@@ -91,6 +206,8 @@ def classify(
             )
         elif not f.in_lockfile:
             status, note = FixStatus.OUT_OF_SCOPE, "needs a base-image or Dockerfile change"
+        elif along is not None and (at not in applied_at or f.key in plan.no_fix):
+            status, upgrade, note = fixed_status, along.upgrade, along.note
         elif f.key in plan.no_fix:
             status, note = FixStatus.NO_SAFE_FIX, plan.no_fix[f.key]
         elif upgrade is None:
