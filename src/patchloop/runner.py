@@ -43,7 +43,7 @@ from patchloop.isolate import isolate_breakers
 from patchloop.js import manifest as js_manifest
 from patchloop.js.lockfiles import read_lock
 from patchloop.js.registry import NpmIndex
-from patchloop.lockgraph import load_graph
+from patchloop.lockgraph import load_graph, project_version_sets
 from patchloop.models import (
     JS_MANAGERS,
     MANIFEST,
@@ -253,17 +253,21 @@ def _preflight(
     return host, state
 
 
+def _change_line(u: Upgrade) -> str:
+    return f"{u.package} {u.from_version} -> {u.to_version}"
+
+
 def _commit_message(outcome: FixOutcome, report: RunReport, title: str) -> str:
     by_key = {f.key: f for f in report.findings_before}
+    # The kept upgrades first, in order, then the packages they moved along with them.
+    fixed: dict[str, list[str]] = {_change_line(u): [] for u in outcome.kept}
+    for r in report.results:
+        if r.status.counts_as_fixed:
+            f = by_key[r.finding_key]
+            change = _change_line(r.upgrade) if r.upgrade else f"{f.package.lower()} removed"
+            fixed.setdefault(change, []).append(f.advisory_id)
     lines = [title, ""]
-    for u in outcome.kept:
-        ids = [
-            by_key[r.finding_key].advisory_id
-            for r in report.results
-            if r.status.counts_as_fixed and r.upgrade and r.upgrade.package == u.package
-        ]
-        if ids:
-            lines.append(f"- {u.package} {u.from_version} -> {u.to_version}: {', '.join(ids)}")
+    lines += [f"- {change}: {', '.join(ids)}" for change, ids in fixed.items() if ids]
     return "\n".join([*lines, "", f"{TRAILER}: {report.run_id}"])
 
 
@@ -406,6 +410,7 @@ def _fix_in_worktree(
     manifest_texts = [m.read_text(encoding="utf-8") for m in manifests]
     js = project.manager in JS_MANAGERS
     js_lock = read_lock(project.manager, project.lockfile) if js else None
+    versions_before = project_version_sets(project)
     allows_one = js_manifest.manifest_allows if js else pipreqs.allows if pip else pyproject_allows
     registry = js_lock.registry if js_lock else None
     if pip:  # everything the resolver installs from the index, not URL / git / path lines
@@ -567,6 +572,8 @@ def _fix_in_worktree(
             tests_ran=validator.tests_enabled,
             after_all=present,
             not_picked=before.not_picked,
+            versions_before=versions_before,
+            versions_after=project_version_sets(project),
         )
         more = _avoid_introduced(results, after.findings, kept) if round_no == 1 else []
         if not more:

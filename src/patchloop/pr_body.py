@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from patchloop import __version__
 from patchloop.build import ImageCheck
+from patchloop.classify import MOVED_ALONG
 from patchloop.models import Finding, FixResult, FixStatus, RunReport, Severity
 
 MARKER = "<!-- patchloop:pr -->"
@@ -49,6 +50,9 @@ def _advisory(f: Finding, *, with_severity: bool = True) -> str:
 
 def _how(r: FixResult, changes: dict[str, list[tuple[str, str, str]]]) -> str:
     u = r.upgrade
+    _, moved, cause = r.note.partition(MOVED_ALONG)
+    if moved:  # another package's upgrade did it, so say which
+        return moved + cause
     if u is None:
         return ""
     if u.method == "raise-bound" and changes.get(u.package):
@@ -88,10 +92,13 @@ def _fixed_rows(
 ) -> list[list[str]]:
     rows = []
     for pkg, items in _by_package(results, by_key).items():
-        u = items[0].upgrade
-        change = f"{u.from_version} → {u.to_version}" if u else ""
-        advisories = ", ".join(_advisory(by_key[r.finding_key]) for r in items)
-        rows.append([f"`{pkg}`", change, advisories, _how(items[0], changes)])
+        by_change: dict[str, list[FixResult]] = defaultdict(list)  # npm: a row for each copy
+        for r in items:
+            u = r.upgrade
+            by_change[f"{u.from_version} → {u.to_version}" if u else "removed"].append(r)
+        for change, same in by_change.items():
+            advisories = ", ".join(_advisory(by_key[r.finding_key]) for r in same)
+            rows.append([f"`{pkg}`", change, advisories, _how(same[0], changes)])
     return rows
 
 

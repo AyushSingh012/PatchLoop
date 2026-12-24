@@ -183,6 +183,17 @@ def project_lock_versions(project: Project) -> dict[str, str]:
     return lock_versions(project.lockfile)
 
 
+def project_version_sets(project: Project) -> dict[str, set[str]]:
+    """Normalized name -> every version the project installs now, for any package manager."""
+    if project.manager in JS_MANAGERS:
+        from patchloop.js.lockfiles import read_lock
+
+        return {k: set(v) for k, v in read_lock(project.manager, project.lockfile).versions.items()}
+    if project.manager == "pip":
+        return {name: {v} for name, v in project_lock_versions(project).items()}
+    return lock_version_sets(project.lockfile)
+
+
 def lock_version_sets(lockfile: Path) -> dict[str, set[str]]:
     """Normalized name -> every locked version (a package can be locked once per Python
     version range: uv and Poetry "forks")."""

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Packages fixed along with another one are reported as fixed.** Upgrading one package can
+  move a second one past its vulnerable version, even when the second one's own upgrade
+  couldn't be applied. The rescan showed those findings gone, but the PR, the reports and the
+  commit message still said "still present: npm could not move …", with the version that was
+  planned. They now count as fixed, with the version really installed and the upgrade that
+  moved it. This also covers findings below the threshold or not picked. A finding only
+  counts when the vulnerable version is gone from the lockfile **and** from the rescan.
+- **One PR row per installed copy.** When npm holds a package at two versions, the PR lists
+  each copy's own version change instead of showing the first one for both.
+
 ## 0.9.1 (2026-12-17)
 
 > **Upgrading:** nothing to do. Workflows using `AyushSingh012/PatchLoop@v0` get this on
